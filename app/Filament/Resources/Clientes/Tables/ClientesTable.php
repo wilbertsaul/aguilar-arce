@@ -26,10 +26,14 @@ class ClientesTable
                 TextColumn::make('suscripcion.plan.nombre')->label('Plan')->badge(),
                 TextColumn::make('suscripcion.consultas_incluidas')->label('Incluidas')->numeric(),
                 TextColumn::make('suscripcion.consultas_usadas')->label('Usadas')->numeric(),
-                TextColumn::make('suscripcion.saldo')->label('Saldo')
-                    ->getStateUsing(fn ($record) => $record->suscripcionActiva()?->saldo() ?? 0)
+                TextColumn::make('saldo_efectivo')->label('Saldo')
+                    ->getStateUsing(fn ($record) => $record->sinLimites() ? '∞' : ($record->suscripcionActiva()?->saldo() ?? 0))
                     ->badge()
-                    ->color(fn ($state) => $state > 0 ? 'success' : 'danger'),
+                    ->color(fn ($state) => $state === '∞' ? 'success' : ($state > 0 ? 'success' : 'danger')),
+                TextColumn::make('sin_limites')->label('Prueba')
+                    ->badge()
+                    ->formatStateUsing(fn ($state) => $state ? 'Sin límites' : '—')
+                    ->color(fn ($state) => $state ? 'success' : 'gray'),
                 TextColumn::make('suscripcion.expira_at')->label('Vence')->date('d/m/Y'),
                 ToggleColumn::make('activo')->label('Activo'),
             ])

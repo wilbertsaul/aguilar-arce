@@ -3,11 +3,13 @@
 use App\Http\Controllers\ArticuloController;
 use App\Http\Controllers\ClienteAuthController;
 use App\Http\Controllers\ClientePanelController;
+use App\Http\Controllers\LoteController;
 use App\Http\Controllers\ConsultoriaController;
 use App\Http\Controllers\DescargaSunatController;
 use App\Http\Controllers\FacturadorController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PaqueteController;
+use App\Http\Controllers\PagoController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -33,7 +35,30 @@ Route::middleware(['auth', 'cliente.activo'])->group(function () {
     Route::post('/panel/descargar', [ClientePanelController::class, 'descargar'])
         ->middleware('throttle:5,1')
         ->name('cliente.descargar');
+
+    // Lote (descarga masiva por período)
+    Route::post('/panel/lote/credenciales', [LoteController::class, 'storeCredenciales'])
+        ->name('cliente.lote.credenciales');
+    Route::post('/panel/lote/iniciar', [LoteController::class, 'iniciar'])
+        ->middleware('throttle:5,1')
+        ->name('cliente.lote.iniciar');
+    Route::get('/panel/lote/{lote}/estado', [LoteController::class, 'estado'])
+        ->name('cliente.lote.estado');
+    Route::get('/panel/lote/{lote}/zip', [LoteController::class, 'descargarZip'])
+        ->name('cliente.lote.zip');
 });
+
+// Pagos (Culqi: Yape / tarjeta)
+Route::post('/pagos/checkout', [PagoController::class, 'crearCheckout'])
+    ->middleware('auth')
+    ->name('pagos.checkout');
+Route::get('/pagos/retorno', [PagoController::class, 'retorno'])
+    ->middleware('auth')
+    ->name('pagos.retorno');
+
+// Webhook de Culqi (no requiere sesión)
+Route::post('/webhooks/culqi', [PagoController::class, 'webhook'])
+    ->name('webhooks.culqi');
 
 Route::get('/blog', [ArticuloController::class, 'blog'])->name('blog');
 Route::get('/articulo/{slug}', [ArticuloController::class, 'show'])->name('articulo.show');

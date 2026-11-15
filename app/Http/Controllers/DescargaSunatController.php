@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Creditos\ComprobanteCacheService;
+use App\Services\Creditos\JsonpeLedger;
 use App\Services\JsonPe\JsonPeClientService;
 use App\Services\Sunat\XmlComprobanteParser;
 use Illuminate\Http\Request;
@@ -17,11 +19,11 @@ class DescargaSunatController extends Controller
     private const TIPOS = [
         '01' => 'Factura',
         '03' => 'Boleta de venta',
-        '07' => 'Nota de crédito',
-        '08' => 'Nota de débito',
-        '09' => 'Guía de remisión',
-        '20' => 'Comprobante de retención',
-        '40' => 'Comprobante de percepción',
+        '07' => 'Nota de cr�dito',
+        '08' => 'Nota de d�bito',
+        '09' => 'Gu�a de remisi�n',
+        '20' => 'Comprobante de retenci�n',
+        '40' => 'Comprobante de percepci�n',
     ];
 
     public function index()
@@ -41,11 +43,13 @@ class DescargaSunatController extends Controller
         ]);
     }
 
-    /**
-     * Descarga real de XML / CDR / PDF de un comprobante de SUNAT.
-     */
-    public function consultar(Request $request, JsonPeClientService $jsonpe, XmlComprobanteParser $parser)
-    {
+    public function consultar(
+        Request $request,
+        JsonPeClientService $jsonpe,
+        XmlComprobanteParser $parser,
+        ComprobanteCacheService $cache,
+        JsonpeLedger $ledger
+    ) {
         $validated = $request->validate([
             'ruc' => ['required', 'digits:11'],
             'sol_user' => ['required', 'string', 'max:50'],
@@ -57,16 +61,16 @@ class DescargaSunatController extends Controller
             'consentimiento' => ['accepted'],
         ], [
             'ruc.required' => 'Indique el RUC de su empresa.',
-            'ruc.digits' => 'El RUC de la empresa debe tener 11 dígitos.',
+            'ruc.digits' => 'El RUC de la empresa debe tener 11 d�gitos.',
             'sol_user.required' => 'Indique el usuario SOL principal.',
             'sol_password.required' => 'Indique la clave SOL.',
             'ruc_emisor.required' => 'Indique el RUC del emisor.',
-            'ruc_emisor.digits' => 'El RUC del emisor debe tener 11 dígitos.',
+            'ruc_emisor.digits' => 'El RUC del emisor debe tener 11 d�gitos.',
             'tipo_comprobante.required' => 'Seleccione el tipo de comprobante.',
             'serie.required' => 'Indique la serie.',
-            'serie.regex' => 'La serie debe tener 4 caracteres alfanuméricos.',
+            'serie.regex' => 'La serie debe tener 4 caracteres alfanum�ricos.',
             'correlativo.required' => 'Indique el correlativo.',
-            'correlativo.digits_between' => 'El correlativo debe tener entre 1 y 8 dígitos.',
+            'correlativo.digits_between' => 'El correlativo debe tener entre 1 y 8 d�gitos.',
             'consentimiento.accepted' => 'Debe aceptar el uso de sus credenciales SOL.',
         ]);
 
@@ -77,7 +81,6 @@ class DescargaSunatController extends Controller
         $rucEmisor = $validated['ruc_emisor'];
         $tipo = $validated['tipo_comprobante'];
         $serie = strtoupper($validated['serie']);
-        // SUNAT/json.pe esperan el correlativo sin ceros a la izquierda (numérico).
         $correlativo = ltrim($validated['correlativo'], '0');
         if ($correlativo === '') {
             $correlativo = '0';
@@ -86,11 +89,10 @@ class DescargaSunatController extends Controller
         if (! $jsonpe->isConfigured()) {
             return response()->json([
                 'ok' => false,
-                'mensaje' => 'El servicio de descarga no está configurado.',
+                'mensaje' => 'El servicio de descarga no est� configurado.',
             ], 503);
         }
 
-        // 1) Lock de concurrencia: una sola consulta a la vez por IP.
         $lockKey = 'descarga:sunat:lock:'.$ip;
         $lock = Cache::lock($lockKey, 300);
         if (! $lock->get()) {
@@ -101,62 +103,102 @@ class DescargaSunatController extends Controller
         }
 
         try {
-            // 2) Cupo diario por IP.
             $porIpDia = (int) config('consultas.sunat_por_ip_dia', 1);
             $usadasIp = (int) Cache::get('descarga:sunat:ip:'.$ip.':'.now()->toDateString(), 0);
             if ($usadasIp >= $porIpDia) {
                 return response()->json([
                     'ok' => false,
-                    'mensaje' => "Ya usó su consulta del día. Vuelva mañana.",
+                    'mensaje' => "Ya us� su consulta del d�a. Vuelva ma�ana.",
                 ], 429);
             }
 
-            // 3) Tope global diario.
             $globalDia = (int) config('consultas.sunat_global_dia', 10);
             $usadasGlobal = (int) Cache::get('descarga:sunat:global:'.now()->toDateString(), 0);
             if ($usadasGlobal >= $globalDia) {
                 return response()->json([
                     'ok' => false,
-                    'mensaje' => 'Se alcanzó el límite diario de descargas. Intente mañana.',
+                    'mensaje' => 'Se alcanz� el l�mite diario de descargas. Intente ma�ana.',
                 ], 429);
             }
 
-            // 4) Descarga real.
-            $xml = $jsonpe->descargarXml($ruc, $solUser, $solPassword, $rucEmisor, $tipo, $serie, $correlativo);
+            $hash = $cache->hash($rucEmisor, $tipo, $serie, $correlativo);
+            $cached = $cache->get($hash);
 
-            $meta = [];
-            try {
-                $meta = $parser->parse($xml['xml'], $tipo);
-            } catch (Throwable $e) {
+            if ($cached !== null) {
+                $xmlData = $cached;
+                $origen = 'cache';
+                $creditosJsonpe = 0;
+            } else {
+                if (! $ledger->tienePresupuesto('descarga_simulador', 10)) {
+                    return response()->json([
+                        'ok' => false,
+                        'mensaje' => 'Servicio temporalmente sin capacidad. Intente ma�ana.',
+                    ], 503);
+                }
+
+                $xml = $jsonpe->descargarXml($ruc, $solUser, $solPassword, $rucEmisor, $tipo, $serie, $correlativo);
+                $creditosJsonpe = 10;
+
                 $meta = [];
+                try {
+                    $meta = $parser->parse($xml['xml'], $tipo);
+                } catch (Throwable $e) {
+                    $meta = [];
+                }
+
+                // El PDF es un segundo consumo real en json.pe (10 creditos).
+                $pdf = null;
+                if ($ledger->tienePresupuesto('descarga_simulador', 20)) {
+                    try {
+                        $pdf = $jsonpe->descargarPdf($ruc, $solUser, $solPassword, $rucEmisor, $tipo, $serie, $correlativo);
+                        $creditosJsonpe += 10;
+                    } catch (Throwable $e) {
+                        // PDF opcional
+                    }
+                }
+
+                // Respaldo: si el ZIP del XML no trajo CDR, intentar /sunat/cdr.
+                if (empty($xml['cdr'])) {
+                    try {
+                        $cdr = $jsonpe->descargarCdr($rucEmisor, $tipo, $serie, $correlativo);
+                        if ($cdr !== null) {
+                            $xml['cdr'] = $cdr['cdr'];
+                            $xml['cdr_nombre'] = $cdr['cdr_nombre'];
+                        }
+                    } catch (Throwable $e) {
+                        // CDR opcional; /sunat/cdr aun no disponible en json.pe.
+                    }
+                }
+
+                $xml['pdf'] = $pdf;
+                $xmlData = $xml;
+
+                $cache->put($hash, $rucEmisor, $tipo, $serie, $correlativo, $xmlData, (int) config('jsonpe.cache_comprobantes_dias', 30));
+
+                $origen = 'jsonpe';
+
+                $ledger->registrar('descarga_simulador', $creditosJsonpe, null, $rucEmisor.'-'.$tipo.'-'.$serie.'-'.$correlativo, [
+                    'origen' => 'jsonpe',
+                ]);
             }
 
-            $pdf = null;
-            $pdfError = null;
-            try {
-                $pdf = $jsonpe->descargarPdf($ruc, $solUser, $solPassword, $rucEmisor, $tipo, $serie, $correlativo);
-            } catch (Throwable $e) {
-                $pdfError = $e->getMessage();
-            }
+            $pdf = $xmlData['pdf'] ?? null;
 
-            // 5) Empaquetar en ZIP.
-            $nombreBase = "{$rucEmisor}-{$tipo}-{$serie}-{$correlativo}";
             $tmpZip = tempnam(sys_get_temp_dir(), 'descarga_').'.zip';
             $zip = new ZipArchive;
             if ($zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-                throw new RuntimeException('No se pudo crear el archivo ZIP.');
+                throw new \RuntimeException('No se pudo crear el archivo ZIP.');
             }
 
-            $zip->addFromString($xml['xml_nombre'] ?: "{$serie}-{$correlativo}.xml", $xml['xml']);
-            if (! empty($xml['cdr'])) {
-                $zip->addFromString($xml['cdr_nombre'] ?: "R-{$serie}-{$correlativo}.xml", $xml['cdr']);
+            $zip->addFromString($xmlData['xml_nombre'] ?: "{$serie}-{$correlativo}.xml", $xmlData['xml']);
+            if (! empty($xmlData['cdr'])) {
+                $zip->addFromString($xmlData['cdr_nombre'] ?: "R-{$serie}-{$correlativo}.xml", $xmlData['cdr']);
             }
             if ($pdf !== null) {
                 $zip->addFromString("{$serie}-{$correlativo}.pdf", $pdf);
             }
             $zip->close();
 
-            // 6) Consumir cupo.
             $ttl = max(60, now()->diffInSeconds(now()->endOfDay()) + 1);
             $ipKey = 'descarga:sunat:ip:'.$ip.':'.now()->toDateString();
             Cache::add($ipKey, 0, $ttl);
@@ -165,9 +207,7 @@ class DescargaSunatController extends Controller
             Cache::add($globalKey, 0, $ttl);
             Cache::increment($globalKey);
 
-            // 7) Entregar ZIP.
-            $restantes = max(0, $porIpDia - ((int) Cache::get($ipKey, 0)));
-            $zipNombre = "{$nombreBase}.zip";
+            $zipNombre = "{$rucEmisor}-{$tipo}-{$serie}-{$correlativo}.zip";
 
             return response()->streamDownload(function () use ($tmpZip) {
                 readfile($tmpZip);
@@ -191,7 +231,7 @@ class DescargaSunatController extends Controller
         if (str_contains($lower, 'credencia') || str_contains($lower, 'usuario') || str_contains($lower, 'password') || str_contains($lower, 'autentic')) {
             return 'Credenciales SOL incorrectas. Verifique usuario y clave.';
         }
-        if (str_contains($lower, 'no se pudo obtener') || str_contains($lower, 'no devolvió')) {
+        if (str_contains($lower, 'no se pudo obtener') || str_contains($lower, 'no devolvi�')) {
             return 'No se pudo obtener el comprobante. Verifique los datos (RUC, tipo, serie, correlativo).';
         }
         return 'No se pudo completar la descarga. Intente nuevamente.';

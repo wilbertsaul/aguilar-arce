@@ -1,4 +1,5 @@
 @php
+    $puedePagar = auth()->check() && auth()->user()->esCliente();
     $msg = "Hola, quiero solicitar el paquete {$p->nombre} ({$p->periodicidad}) de {$p->consultas} consultas por S/ " . number_format((float)$p->precio, 2) . ".";
     $wa = "https://wa.me/{$whatsapp}?text=" . rawurlencode($msg);
     $beneficios = is_array($p->beneficios) ? $p->beneficios : [];
@@ -26,8 +27,16 @@
         @endforeach
     </ul>
 
-    <a href="{{ $wa }}" target="_blank" rel="noopener noreferrer" class="btn-byt w-full mt-6">
-        <span class="material-symbols-outlined text-[17px]">chat</span>
-        Solicitar por WhatsApp
-    </a>
+    @if ($puedePagar)
+        <button type="button" class="btn-byt w-full mt-6 pagar-con-culqi" data-plan-id="{{ $p->id }}" data-plan-nombre="{{ $p->nombre }}">
+            <span class="material-symbols-outlined text-[17px]">credit_card</span>
+            Pagar con Culqi (Yape / tarjeta)
+        </button>
+        <p class="text-[11px] text-byt-grey mt-2">Pago seguro con Yape o tarjeta · activación inmediata.</p>
+    @else
+        <a href="{{ $wa }}" target="_blank" rel="noopener noreferrer" class="btn-byt w-full mt-6">
+            <span class="material-symbols-outlined text-[17px]">chat</span>
+            Solicitar por WhatsApp
+        </a>
+    @endif
 </div>

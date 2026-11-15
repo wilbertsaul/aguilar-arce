@@ -21,6 +21,11 @@ class ClienteActivo
             return redirect()->route('cliente.login')->with('error', 'Tu cuenta está suspendida. Contacta a soporte.');
         }
 
+        // Usuarios de prueba: sin límites ni suscripción obligatoria.
+        if ($user->sinLimites()) {
+            return $next($request);
+        }
+
         $sub = $user->suscripcionActiva();
 
         if (! $sub) {

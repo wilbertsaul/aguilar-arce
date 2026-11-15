@@ -76,6 +76,83 @@ class JsonPeClientService
         return base64_decode($base64);
     }
 
+    /**
+     * Descarga el CDR de un comprobante desde json.pe.
+     *
+     * Nota: el CDR normalmente ya viene dentro del ZIP de /sunat/xml. Este
+     * método es un respaldo para cuando no venga incluido. A la fecha el
+     * endpoint /sunat/cdr está documentado pero la API responde 404 (no
+     * disponible); se implementa para quedar listo cuando json.pe lo habilite.
+     *
+     * @return array{cdr: string, cdr_nombre: ?string}|null
+     */
+    public function descargarCdr(string $ruc, string $tipoDoc, string $serie, string $correlativo): ?array
+    {
+        $path = "/sunat/cdr/{$ruc}-{$tipoDoc}-{$serie}-{$correlativo}";
+
+        $response = Http::withToken($this->token)
+            ->acceptJson()
+            ->timeout($this->timeout)
+            ->get("{$this->baseUrl}{$path}");
+
+        if ($response->failed()) {
+            $message = $response->json('message')
+                ?? $response->body()
+                ?? 'HTTP '.$response->status();
+
+            throw new RuntimeException("Error json.pe ({$path}): {$message}");
+        }
+
+        $data = $response->json('data');
+
+        if (empty($data) || ! is_string($data)) {
+            return null;
+        }
+
+        $bytes = base64_decode($data, true);
+
+        if ($bytes === false || $bytes === '') {
+            return null;
+        }
+
+        // El CDR suele venir como ZIP (base64) con el archivo R-*.xml.
+        if (str_starts_with($bytes, 'PK')) {
+            $tmp = tempnam(sys_get_temp_dir(), 'cdr_');
+            file_put_contents($tmp, $bytes);
+
+            $zip = new \ZipArchive;
+
+            if ($zip->open($tmp) === true) {
+                for ($i = 0; $i < $zip->numFiles; $i++) {
+                    $nombre = $zip->getNameIndex($i);
+
+                    if ($nombre === false || ! preg_match('/\.xml$/i', $nombre)) {
+                        continue;
+                    }
+
+                    $contenido = $zip->getFromIndex($i);
+                    $zip->close();
+                    @unlink($tmp);
+
+                    if ($contenido === false) {
+                        return null;
+                    }
+
+                    return ['cdr' => $contenido, 'cdr_nombre' => basename($nombre)];
+                }
+
+                $zip->close();
+            }
+
+            @unlink($tmp);
+
+            return null;
+        }
+
+        // Si no es ZIP, asumimos que es el XML del CDR directamente.
+        return ['cdr' => $bytes, 'cdr_nombre' => "R-{$serie}-{$correlativo}.xml"];
+    }
+
     private function post(string $path, array $payload): Response
     {
         $response = Http::withToken($this->token)

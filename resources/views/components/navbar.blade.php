@@ -25,6 +25,10 @@
         </nav>
 
         <div class="flex items-center gap-3 shrink-0">
+            <a href="{{ route('cliente.login') }}" class="hidden sm:inline-flex items-center gap-1.5 text-sm font-title font-semibold text-navy hover:text-teal-deep transition-colors" aria-label="Iniciar sesión">
+                <span class="material-symbols-outlined text-[18px]">login</span>
+                Iniciar sesión
+            </a>
             <a href="{{ route('facturador') }}" class="btn-byt !px-3.5 sm:!px-5 !py-2.5 !text-[12px] sm:!text-[13px]" aria-label="Probar BYTFACT">
                 <img src="{{ asset('images/bytfact/bytfact-icono-blanco.png') }}" alt="" aria-hidden="true" class="hidden sm:block h-4 w-4 object-contain">
                 <span class="hidden sm:inline">Probar BYTFACT</span>
@@ -47,6 +51,10 @@
             <a href="{{ route('home') }}#recursos" class="flex items-center justify-between py-1">Centro de Recursos <span class="material-symbols-outlined text-on-surface-variant">chevron_right</span></a>
             <a href="{{ route('home') }}#contacto" class="flex items-center justify-between py-1">Contacto <span class="material-symbols-outlined text-on-surface-variant">chevron_right</span></a>
             <div class="flex flex-col gap-3 pt-4 border-t border-outline-variant/60">
+                <a href="{{ route('cliente.login') }}" class="flex items-center justify-between py-1 text-navy font-semibold">
+                    Iniciar sesión
+                    <span class="material-symbols-outlined text-on-surface-variant">chevron_right</span>
+                </a>
                 <a href="{{ route('facturador') }}" class="btn-byt w-full">
                     <img src="{{ asset('images/bytfact/bytfact-icono-blanco.png') }}" alt="" aria-hidden="true" class="h-4 w-4 object-contain">
                     Probar BYTFACT

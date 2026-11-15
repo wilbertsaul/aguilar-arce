@@ -11,11 +11,13 @@ class Consumo extends Model
 
     protected $fillable = [
         'user_id', 'suscripcion_id', 'tipo', 'ruc_emisor', 'tipo_comprobante',
-        'serie', 'correlativo', 'documentos',
+        'serie', 'correlativo', 'documentos', 'origen', 'creditos_cliente', 'creditos_jsonpe',
     ];
 
     protected $casts = [
         'documentos' => 'array',
+        'creditos_cliente' => 'integer',
+        'creditos_jsonpe' => 'integer',
     ];
 
     public function user(): BelongsTo

@@ -3,25 +3,32 @@
 namespace App\Services;
 
 use App\Models\ConsultaDocumento;
+use App\Services\Creditos\JsonpeLedger;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Consulta de DNI (RENIEC) y RUC (SUNAT) v√≠a json.pe, con cach√© previa.
+ * Consulta de DNI (RENIEC) y RUC (SUNAT) vÌa json.pe, con cachÈ previa.
  *
  * Mismo flujo que el facturador de IziPay: primero se busca el documento
- * en la tabla de consultas y solo si no existe se gasta un cr√©dito.
+ * en la tabla de consultas y solo si no existe se gasta un crÈdito.
+ *
+ * Registra cada llamada real en el ledger jsonpe_consumos (1 crÈdito).
  */
 class DocumentoLookupService
 {
+    private JsonpeLedger $ledger;
+
+    public function __construct(?JsonpeLedger $ledger = null)
+    {
+        $this->ledger = $ledger ?? app(JsonpeLedger::class);
+    }
+
     public function isConfigured(): bool
     {
         return filled(config('services.jsonpe.key'));
     }
 
-    /**
-     * Devuelve 'DNI' o 'RUC' seg√∫n la longitud del documento.
-     */
     public static function tipo(string $documento): ?string
     {
         $documento = preg_replace('/\D/', '', $documento);
@@ -38,9 +45,6 @@ class DocumentoLookupService
         return hash_hmac('sha256', $tipo.'|'.$documento, (string) config('consultas.cache_key'));
     }
 
-    /**
-     * Registro vigente en la cach√© (sin gastar cr√©dito).
-     */
     public function cacheado(string $tipo, string $documento): ?ConsultaDocumento
     {
         $registro = ConsultaDocumento::query()
@@ -55,15 +59,16 @@ class DocumentoLookupService
         return $registro;
     }
 
-    /**
-     * Consulta real al proveedor.
-     *
-     * @return array{ok: bool, nombre?: ?string, datos?: array, motivo?: string}
-     */
     public function consultarApi(string $tipo, string $documento): array
     {
         if (! $this->isConfigured()) {
             return ['ok' => false, 'motivo' => 'no_configurado'];
+        }
+
+        // Presupuesto json.pe para facturador.
+        if (! $this->ledger->tienePresupuesto('facturador', 1)) {
+            Log::warning('Consulta '.$tipo.': presupuesto json.pe agotado para facturador.');
+            return ['ok' => false, 'motivo' => 'limite_proveedor'];
         }
 
         $ruta = strtolower($tipo);
@@ -75,39 +80,38 @@ class DocumentoLookupService
                 ->timeout((int) config('services.jsonpe.timeout', 15))
                 ->post($base.'/'.$ruta, [$ruta => $documento]);
         } catch (\Throwable $e) {
-            // Nunca registramos el n√∫mero de documento.
-            Log::warning('Consulta '.$tipo.' fall√≥ por red: '.$e->getMessage());
-
+            Log::warning('Consulta '.$tipo.' fallÛ por red: '.$e->getMessage());
             return ['ok' => false, 'motivo' => 'error_red'];
-        }
-
-        if ($response->status() === 404) {
-            return ['ok' => false, 'motivo' => 'no_encontrado'];
         }
 
         if (in_array($response->status(), [401, 403], true)) {
             Log::warning('Consulta '.$tipo.': credenciales de json.pe rechazadas ('.$response->status().').');
-
             return ['ok' => false, 'motivo' => 'credenciales'];
         }
 
         if (in_array($response->status(), [402, 429], true)) {
-            Log::warning('Consulta '.$tipo.': sin cr√©ditos o l√≠mite del proveedor ('.$response->status().').');
-
+            Log::warning('Consulta '.$tipo.': sin crÈditos o lÌmite del proveedor ('.$response->status().').');
             return ['ok' => false, 'motivo' => 'limite_proveedor'];
         }
 
-        if ($response->failed()) {
-            Log::warning('Consulta '.$tipo.' fall√≥: HTTP '.$response->status().'.');
+        if ($response->status() === 404) {
+            $this->ledger->registrar('facturador', 1, null, $tipo.':'.$documento, ['resultado' => 'no_encontrado']);
+            return ['ok' => false, 'motivo' => 'no_encontrado'];
+        }
 
+        if ($response->failed()) {
+            Log::warning('Consulta '.$tipo.' fallÛ: HTTP '.$response->status().'.');
             return ['ok' => false, 'motivo' => 'error_red'];
         }
 
         $body = $response->json();
 
         if (! is_array($body) || empty($body['success']) || empty($body['data']) || ! is_array($body['data'])) {
+            $this->ledger->registrar('facturador', 1, null, $tipo.':'.$documento, ['resultado' => 'no_encontrado']);
             return ['ok' => false, 'motivo' => 'no_encontrado'];
         }
+
+        $this->ledger->registrar('facturador', 1, null, $tipo.':'.$documento, ['resultado' => 'ok']);
 
         return $tipo === 'DNI'
             ? $this->normalizarDni($body['data'])
@@ -159,9 +163,6 @@ class DocumentoLookupService
         ];
     }
 
-    /**
-     * Guarda el resultado vigente en la cach√© compartida.
-     */
     public function guardar(string $tipo, string $documento, string $nombre, array $datos, string $fuente = 'jsonpe'): ConsultaDocumento
     {
         return ConsultaDocumento::updateOrCreate(

@@ -69,6 +69,32 @@
     m.addEventListener('click', () => { m.classList.add('active'); a.classList.remove('active'); bm.classList.remove('hidden'); ba.classList.add('hidden'); });
     a.addEventListener('click', () => { a.classList.add('active'); m.classList.remove('active'); ba.classList.remove('hidden'); bm.classList.add('hidden'); });
 })();
+
+(() => {
+    document.querySelectorAll('.pagar-con-culqi').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const planId = btn.getAttribute('data-plan-id');
+            const planNombre = btn.getAttribute('data-plan-nombre') || 'plan';
+            const resp = await fetch('{{ route('pagos.checkout') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({ plan_id: Number(planId) }),
+            });
+            const j = await resp.json();
+            if (!resp.ok || !j.ok) {
+                window.alert(j.mensaje || 'No se pudo iniciar el pago.');
+                return;
+            }
+            if (j.url) {
+                window.location.href = j.url;
+            }
+        });
+    });
+})();
 </script>
 @endpush
 @endsection

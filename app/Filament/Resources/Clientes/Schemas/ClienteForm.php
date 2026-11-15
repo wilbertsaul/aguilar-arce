@@ -55,13 +55,20 @@ class ClienteForm
                         ->required(fn (string $operation): bool => $operation === 'create')
                         ->dehydrated(fn ($state) => filled($state))
                         ->helperText('Copia esta contraseña antes de guardar. Luego no se podrá ver.'),
+                    Toggle::make('sin_limites')
+                        ->label('Usuario de prueba (sin límites)')
+                        ->helperText('No consume consultas del paquete y no requiere plan. Solo para pruebas internas.')
+                        ->default(false)
+                        ->live()
+                        ->columnSpanFull(),
                     Select::make('plan_id')
                         ->label('Plan')
                         ->options(fn () => Plan::where('activo', true)
                             ->orderBy('orden')
                             ->get()
                             ->mapWithKeys(fn ($p) => [$p->id => "{$p->nombre} ({$p->periodicidad}) — {$p->consultas} consultas — S/ ".number_format((float)$p->precio, 2)]))
-                        ->required()
+                        ->required(fn ($get) => ! $get('sin_limites'))
+                        ->visible(fn ($get) => ! $get('sin_limites'))
                         ->live()
                         ->afterStateUpdated(function ($state, $set) {
                             $plan = Plan::find($state);
@@ -73,7 +80,8 @@ class ClienteForm
                     TextInput::make('consultas_incluidas')
                         ->label('Consultas incluidas')
                         ->numeric()
-                        ->required()
+                        ->required(fn ($get) => ! $get('sin_limites'))
+                        ->visible(fn ($get) => ! $get('sin_limites'))
                         ->default(100),
                     TextInput::make('consultas_usadas')
                         ->label('Consultas usadas')
@@ -89,10 +97,10 @@ class ClienteForm
                     \Filament\Forms\Components\DateTimePicker::make('inicia_at')
                         ->label('Inicio')
                         ->default(now())
-                        ->required(),
+                        ->required(fn ($get) => ! $get('sin_limites')),
                     \Filament\Forms\Components\DateTimePicker::make('expira_at')
                         ->label('Vencimiento')
-                        ->required(),
+                        ->required(fn ($get) => ! $get('sin_limites')),
                 ]),
 
             Section::make('Notas')

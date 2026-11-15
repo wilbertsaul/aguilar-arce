@@ -3,6 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Consumo;
+use App\Models\Pedido;
+use App\Models\Plan;
+use App\Models\SireCredencial;
+use App\Services\Creditos\ComprobanteCacheService;
+use App\Services\Creditos\JsonpeLedger;
 use App\Services\JsonPe\JsonPeClientService;
 use App\Services\Sunat\XmlComprobanteParser;
 use Illuminate\Http\Request;
@@ -16,11 +21,11 @@ class ClientePanelController extends Controller
     private const TIPOS = [
         '01' => 'Factura',
         '03' => 'Boleta de venta',
-        '07' => 'Nota de crédito',
-        '08' => 'Nota de débito',
-        '09' => 'Guía de remisión',
-        '20' => 'Comprobante de retención',
-        '40' => 'Comprobante de percepción',
+        '07' => 'Nota de cr�dito',
+        '08' => 'Nota de d�bito',
+        '09' => 'Gu�a de remisi�n',
+        '20' => 'Comprobante de retenci�n',
+        '40' => 'Comprobante de percepci�n',
     ];
 
     public function panel(Request $request)
@@ -28,21 +33,32 @@ class ClientePanelController extends Controller
         $user = $request->user();
         $sub = $user->suscripcionActiva();
 
+        $sireCreds = SireCredencial::where('user_id', $user->id)->orderBy('ruc')->get();
+
         return view('pages.cliente-panel', [
             'user' => $user,
             'suscripcion' => $sub,
+            'planes' => Plan::where('activo', true)->orderBy('orden')->get(),
+            'pedidos' => Pedido::where('user_id', $user->id)->latest()->limit(10)->get(),
             'tipos' => self::TIPOS,
             'consumos' => $user->consumos()->latest()->limit(20)->get(),
             'whatsapp' => \App\Models\Setting::get('contacto_whatsapp', '51957129087'),
+            'sireCreds' => $sireCreds,
         ]);
     }
 
-    public function descargar(Request $request, JsonPeClientService $jsonpe, XmlComprobanteParser $parser)
-    {
+    public function descargar(
+        Request $request,
+        JsonPeClientService $jsonpe,
+        XmlComprobanteParser $parser,
+        ComprobanteCacheService $cache,
+        JsonpeLedger $ledger
+    ) {
         $user = $request->user();
         $sub = $user->suscripcionActiva();
+        $ilimitado = $user->sinLimites();
 
-        if (! $sub || $sub->saldo() < 1) {
+        if (! $ilimitado && (! $sub || $sub->saldo() < 1)) {
             return response()->json(['ok' => false, 'mensaje' => 'Sin consultas disponibles. Contacta para renovar.'], 402);
         }
 
@@ -68,54 +84,110 @@ class ClientePanelController extends Controller
             return response()->json(['ok' => false, 'mensaje' => 'Servicio no configurado.'], 503);
         }
 
+        $hash = $cache->hash($rucEmisor, $tipo, $serie, $correlativo);
+
         DB::beginTransaction();
         try {
-            // Bloqueo pesimista del saldo.
-            $sub->refresh();
-            if ($sub->saldo() < 1) {
-                DB::rollBack();
-                return response()->json(['ok' => false, 'mensaje' => 'Sin consultas disponibles.'], 402);
+            if (! $ilimitado) {
+                $sub->refresh();
+                if ($sub->saldo() < 1) {
+                    DB::rollBack();
+                    return response()->json(['ok' => false, 'mensaje' => 'Sin consultas disponibles.'], 402);
+                }
             }
 
-            $xml = $jsonpe->descargarXml($ruc, $solUser, $solPassword, $rucEmisor, $tipo, $serie, $correlativo);
+            $origen = 'jsonpe';
+            $creditosJsonpe = 0;
+            $cached = $cache->get($hash);
 
-            $pdf = null;
-            try {
-                $pdf = $jsonpe->descargarPdf($ruc, $solUser, $solPassword, $rucEmisor, $tipo, $serie, $correlativo);
-            } catch (Throwable $e) {
-                // PDF opcional
+            if ($cached !== null) {
+                $xmlData = $cached;
+                $origen = 'cache';
+            } else {
+                if (! $ilimitado && ! $ledger->tienePresupuesto('descarga_cliente', 10)) {
+                    DB::rollBack();
+                    return response()->json(['ok' => false, 'mensaje' => 'Servicio temporalmente sin capacidad. Intente m�s tarde.'], 503);
+                }
+
+                $xml = $jsonpe->descargarXml($ruc, $solUser, $solPassword, $rucEmisor, $tipo, $serie, $correlativo);
+                $creditosJsonpe = 10;
+
+                // El PDF es un segundo consumo real en json.pe (10 creditos).
+                $pdf = null;
+                if ($ilimitado || $ledger->tienePresupuesto('descarga_cliente', 20)) {
+                    try {
+                        $pdf = $jsonpe->descargarPdf($ruc, $solUser, $solPassword, $rucEmisor, $tipo, $serie, $correlativo);
+                        $creditosJsonpe += 10;
+                    } catch (Throwable $e) {
+                        // PDF opcional
+                    }
+                }
+
+                // Respaldo: si el ZIP del XML no trajo CDR, intentar /sunat/cdr.
+                if (empty($xml['cdr'])) {
+                    try {
+                        $cdr = $jsonpe->descargarCdr($rucEmisor, $tipo, $serie, $correlativo);
+                        if ($cdr !== null) {
+                            $xml['cdr'] = $cdr['cdr'];
+                            $xml['cdr_nombre'] = $cdr['cdr_nombre'];
+                        }
+                    } catch (Throwable $e) {
+                        // CDR opcional; /sunat/cdr aun no disponible en json.pe.
+                    }
+                }
+
+                $xml['pdf'] = $pdf;
+                $xmlData = $xml;
+
+                $cache->put($hash, $rucEmisor, $tipo, $serie, $correlativo, $xmlData, (int) config('jsonpe.cache_comprobantes_dias', 30));
+
+                $origen = 'jsonpe';
             }
+
+            $pdf = $xmlData['pdf'] ?? null;
 
             $tmpZip = tempnam(sys_get_temp_dir(), 'descarga_').'.zip';
             $zip = new ZipArchive;
             if ($zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
                 throw new \RuntimeException('No se pudo crear el ZIP.');
             }
-            $zip->addFromString($xml['xml_nombre'] ?: "{$serie}-{$correlativo}.xml", $xml['xml']);
-            if (! empty($xml['cdr'])) {
-                $zip->addFromString($xml['cdr_nombre'] ?: "R-{$serie}-{$correlativo}.xml", $xml['cdr']);
+            $zip->addFromString($xmlData['xml_nombre'] ?: "{$serie}-{$correlativo}.xml", $xmlData['xml']);
+            if (! empty($xmlData['cdr'])) {
+                $zip->addFromString($xmlData['cdr_nombre'] ?: "R-{$serie}-{$correlativo}.xml", $xmlData['cdr']);
             }
             if ($pdf !== null) {
                 $zip->addFromString("{$serie}-{$correlativo}.pdf", $pdf);
             }
             $zip->close();
 
-            // Descontar 1 consulta.
-            $sub->increment('consultas_usadas');
+            // Descontar 1 consulta del paquete del cliente (salvo usuarios de prueba).
+            if (! $ilimitado && $sub) {
+                $sub->increment('consultas_usadas');
+            }
+
             Consumo::create([
                 'user_id' => $user->id,
-                'suscripcion_id' => $sub->id,
+                'suscripcion_id' => $sub?->id,
                 'tipo' => 'individual',
                 'ruc_emisor' => $rucEmisor,
                 'tipo_comprobante' => $tipo,
                 'serie' => $serie,
                 'correlativo' => $correlativo,
+                'origen' => $origen,
+                'creditos_cliente' => $ilimitado ? 0 : 1,
+                'creditos_jsonpe' => $creditosJsonpe,
                 'documentos' => [
                     'xml' => true,
-                    'cdr' => ! empty($xml['cdr']),
+                    'cdr' => ! empty($xmlData['cdr']),
                     'pdf' => $pdf !== null,
                 ],
             ]);
+
+            if ($creditosJsonpe > 0) {
+                $ledger->registrar($ilimitado ? 'prueba' : 'descarga_cliente', $creditosJsonpe, $user->id, $rucEmisor.'-'.$tipo.'-'.$serie.'-'.$correlativo, [
+                    'origen' => 'jsonpe',
+                ]);
+            }
 
             DB::commit();
 

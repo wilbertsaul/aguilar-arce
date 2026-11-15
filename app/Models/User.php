@@ -11,17 +11,18 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password', 'rol', 'ruc', 'telefono', 'activo', 'debe_cambiar_password'])]
+#[Fillable(['name', 'email', 'password', 'rol', 'ruc', 'telefono', 'activo', 'debe_cambiar_password', 'sin_limites'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, HasRoles;
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->rol === 'admin';
+        return $this->hasRole('admin') || $this->rol === 'admin';
     }
 
     protected function casts(): array
@@ -31,17 +32,23 @@ class User extends Authenticatable implements FilamentUser
             'password' => 'hashed',
             'activo' => 'boolean',
             'debe_cambiar_password' => 'boolean',
+            'sin_limites' => 'boolean',
         ];
     }
 
     public function esAdmin(): bool
     {
-        return $this->rol === 'admin';
+        return $this->hasRole('admin') || $this->rol === 'admin';
     }
 
     public function esCliente(): bool
     {
-        return $this->rol === 'cliente';
+        return $this->hasRole('cliente') || $this->rol === 'cliente';
+    }
+
+    public function sinLimites(): bool
+    {
+        return (bool) $this->sin_limites;
     }
 
     public function suscripciones(): HasMany
