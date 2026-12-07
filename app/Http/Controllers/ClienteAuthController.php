@@ -25,7 +25,7 @@ class ClienteAuthController extends Controller
             $request->session()->regenerate();
 
             $user = Auth::user();
-            if (! $user->esCliente()) {
+            if (! $user->puedeUsarPortal()) {
                 Auth::logout();
                 return back()->withErrors(['email' => 'Esta cuenta no es de cliente.'])->withInput();
             }

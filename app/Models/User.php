@@ -48,7 +48,14 @@ class User extends Authenticatable implements FilamentUser
 
     public function sinLimites(): bool
     {
-        return (bool) $this->sin_limites;
+        // Usuarios de prueba y administradores usan el portal sin suscripción
+        // ni descuento de créditos.
+        return (bool) $this->sin_limites || $this->esAdmin();
+    }
+
+    public function puedeUsarPortal(): bool
+    {
+        return $this->esCliente() || $this->esAdmin();
     }
 
     public function suscripciones(): HasMany

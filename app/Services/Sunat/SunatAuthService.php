@@ -35,7 +35,7 @@ class SunatAuthService
         }
 
         $scopeUrl = $scope === 'cpe' ? $this->scopeCpe : $this->scopeSire;
-        $cacheKey = 'sunat_token_'.$scope.'_'.md5($clientId.$solUser);
+        $cacheKey = $this->cacheKey($cred, $scope);
 
         return Cache::remember($cacheKey, 3300, function () use ($scopeUrl, $clientId, $clientSecret, $ruc, $solUser, $solPassword) {
             $response = Http::withHeaders([
@@ -76,7 +76,20 @@ class SunatAuthService
 
     public function clearCache(SireCredencial $cred): void
     {
-        Cache::forget('sunat_token_sire_'.md5($cred->client_id.$cred->sol_usuario));
-        Cache::forget('sunat_token_cpe_'.md5($cred->client_id.$cred->sol_usuario));
+        Cache::forget($this->cacheKey($cred, 'sire'));
+        Cache::forget($this->cacheKey($cred, 'cpe'));
+    }
+
+    /**
+     * La clave incluye TODAS las credenciales: un token cacheado solo se
+     * reutiliza si se presentan exactamente las mismas (incluida la clave SOL
+     * y el client secret). Así nadie obtiene el token de otra persona
+     * conociendo solo su Client ID y usuario SOL.
+     */
+    private function cacheKey(SireCredencial $cred, string $scope): string
+    {
+        return 'sunat_token_'.$scope.'_'.hash('sha256', implode('|', [
+            $cred->ruc, $cred->sol_usuario, $cred->sol_clave, $cred->client_id, $cred->client_secret,
+        ]));
     }
 }

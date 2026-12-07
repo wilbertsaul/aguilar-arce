@@ -8,6 +8,7 @@ use App\Services\Culqi\CulqiService;
 use App\Services\SuscripcionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PagoController extends Controller
 {
@@ -143,7 +144,11 @@ class PagoController extends Controller
      */
     public function webhook(Request $request): JsonResponse
     {
+        // El contenido del webhook NO es de confiar: cualquiera puede llamar a
+        // esta URL. Solo se usa para ubicar el pedido; el estado real del pago
+        // se confirma siempre consultando la API de Culqi.
         $payload = $request->json('data', $request->all());
+        $payload = is_array($payload) ? $payload : [];
 
         $transactionId = (string) (
             $payload['id']
@@ -154,16 +159,31 @@ class PagoController extends Controller
             ?? ''
         );
 
-        $status = strtolower((string) ($payload['status'] ?? 'approved'));
-
-        if ($status === 'approved' && filled($transactionId)) {
-            $pedido = Pedido::where('referencia', $transactionId)->first()
-                ?? Pedido::where('id', (int) $transactionId)->first();
-
-            if ($pedido) {
-                $this->activar($pedido);
-            }
+        if (blank($transactionId)) {
+            return response()->json(['status' => 'ok', 'procesado' => false]);
         }
+
+        // Solo por referencia de Culqi (nunca por el id interno del pedido).
+        $pedido = Pedido::where('referencia', $transactionId)->first();
+
+        if (! $pedido || $pedido->estado === 'pagado') {
+            return response()->json(['status' => 'ok', 'procesado' => false]);
+        }
+
+        try {
+            $status = strtolower($this->culqi->estadoTransaccion((string) $pedido->referencia));
+        } catch (\Throwable $e) {
+            report($e);
+
+            // 5xx para que Culqi reintente la notificación más tarde.
+            return response()->json(['status' => 'error', 'procesado' => false], 503);
+        }
+
+        if ($status !== 'approved') {
+            return response()->json(['status' => 'ok', 'procesado' => false]);
+        }
+
+        $this->activar($pedido);
 
         return response()->json(['status' => 'ok', 'procesado' => true]);
     }
@@ -173,23 +193,31 @@ class PagoController extends Controller
      */
     private function activar(Pedido $pedido): void
     {
-        if ($pedido->estado === 'pagado') {
-            return;
-        }
+        // Retorno y webhook pueden llegar a la vez: se bloquea la fila para
+        // activar la suscripción una sola vez.
+        DB::transaction(function () use ($pedido) {
+            $fila = Pedido::whereKey($pedido->id)->lockForUpdate()->first();
 
-        $pedido->update([
-            'estado' => 'pagado',
-            'metodo' => $pedido->metodo ?: 'culqi',
-        ]);
+            if (! $fila || $fila->estado === 'pagado') {
+                return;
+            }
 
-        $suscripcion = $this->suscripcionService->activar(
-            $pedido->user_id,
-            $pedido->plan_id,
-            $pedido->plan?->periodicidad
-        );
+            $fila->update([
+                'estado' => 'pagado',
+                'metodo' => $fila->metodo ?: 'culqi',
+            ]);
 
-        if ($suscripcion) {
-            $pedido->update(['suscripcion_id' => $suscripcion->id]);
-        }
+            $suscripcion = $this->suscripcionService->activar(
+                $fila->user_id,
+                $fila->plan_id,
+                $fila->plan?->periodicidad
+            );
+
+            if ($suscripcion) {
+                $fila->update(['suscripcion_id' => $suscripcion->id]);
+            }
+        });
+
+        $pedido->refresh();
     }
 }

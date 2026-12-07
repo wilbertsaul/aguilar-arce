@@ -16,4 +16,12 @@ return [
     | TTL del cache de comprobantes (dias).
     */
     'cache_comprobantes_dias' => (int) env('JSONPE_CACHE_COMPROBANTES_DIAS', 30),
+
+    /*
+    | Costo en creditos json.pe por llamada (confirmar contra la tarifa vigente
+    | de json.pe). /sunat/xml devuelve un ZIP con el XML y normalmente el CDR.
+    | Los flujos publicos no llaman a /sunat/pdf: el PDF se genera desde el XML.
+    */
+    'costo_xml' => (int) env('JSONPE_COSTO_XML', 10),
+    'costo_pdf' => (int) env('JSONPE_COSTO_PDF', 10),
 ];

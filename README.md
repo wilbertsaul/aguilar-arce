@@ -1,3 +1,54 @@
+# BYT SOLUTION / Aguilar & Arce
+
+## Cómo probar descarga SUNAT (`/descarga-sunat`)
+
+La página tiene dos pestañas reales:
+
+- **Consulta individual**: un comprobante por RUC emisor + serie + correlativo (SOL + json.pe).
+- **Listado por mes**: lista la propuesta del Registro de Compras (RCE) de SIRE, 10 por página; 2 comprobantes habilitados y 1 descarga de muestra por listado.
+
+### Requisitos
+
+1. `.env` con `JSONPE_API_KEY` (y `APP_KEY`). No poner credenciales SOL ni de API SUNAT en `.env`, seeders ni código.
+2. Cola en marcha: el listado se procesa en segundo plano (SUNAT puede tardar hasta ~2,5 min).
+   ```
+   php artisan queue:work
+   ```
+   (`composer dev` ya levanta `queue:listen`.)
+3. `php artisan serve` (o Laragon) y `npm run dev` / `npm run build`.
+
+### Prueba manual (la hace el responsable, con sus propias credenciales)
+
+1. Abrir `http://127.0.0.1:8000/descarga-sunat` → pestaña **Listado por mes (real)**.
+2. Marcar "Ya tengo mi Client ID y Client Secret" e ingresar RUC, usuario SOL, clave SOL, Client ID, Client Secret y el período.
+3. Esperar el listado. Revisar paginación (10 por página) y que solo 2 filas tengan "Descargar muestra".
+4. Descargar una muestra: el ZIP trae el XML, el CDR (si SUNAT lo incluyó) y `*-referencial.pdf`. El segundo intento debe bloquearse.
+5. Para repetir el mismo día con el mismo RUC hay que limpiar los cupos: `php artisan cache:clear` (solo en local).
+
+### Cupos y créditos
+
+| Concepto | Valor | Configuración |
+|---|---|---|
+| Cupo global diario (individual + listados) | 10 | `CONSULTAS_SUNAT_GLOBAL_DIA` |
+| Listados por IP + RUC al día | 1 | `CONSULTAS_SUNAT_PREVIEW_POR_IP_RUC_DIA` |
+| Consultas individuales por IP al día | 1 | `CONSULTAS_SUNAT_POR_IP_DIA` |
+| Créditos json.pe por comprobante nuevo | 10 (solo `/sunat/xml`) | `JSONPE_COSTO_XML` |
+
+- Listar con SIRE no gasta créditos de json.pe. Un comprobante en caché cuesta 0.
+- El PDF se genera localmente desde el XML (dompdf); los flujos públicos no llaman a `/sunat/pdf`.
+- Un listado con credenciales inválidas o sin comprobantes no descuenta cupo.
+- Las credenciales del flujo público no se guardan en la base de datos: viven cifradas en caché (TTL `CONSULTAS_SUNAT_PREVIEW_TTL_MINUTOS`, 120) y se borran al usar la muestra.
+
+### Tests automáticos
+
+```
+php artisan test --filter=DescargaSunatListadoTest
+```
+
+Usan `Http::fake()`: nunca llaman a SUNAT ni a json.pe reales.
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">

@@ -25,6 +25,19 @@ Route::post('/descarga-sunat/consultar', [DescargaSunatController::class, 'consu
     ->middleware('throttle:5,1')
     ->name('descarga-sunat.consultar');
 
+// Listado por mes (SIRE) + descarga de 1 comprobante de muestra.
+Route::post('/descarga-sunat/listado', [DescargaSunatController::class, 'iniciarListado'])
+    ->middleware('throttle:sunat-listado')
+    ->name('descarga-sunat.listado.iniciar');
+Route::get('/descarga-sunat/listado/{id}', [DescargaSunatController::class, 'estadoListado'])
+    ->where('id', '[A-Za-z0-9]{40}')
+    ->middleware('throttle:sunat-estado')
+    ->name('descarga-sunat.listado.estado');
+Route::post('/descarga-sunat/listado/{id}/muestra', [DescargaSunatController::class, 'descargarMuestra'])
+    ->where('id', '[A-Za-z0-9]{40}')
+    ->middleware('throttle:sunat-muestra')
+    ->name('descarga-sunat.listado.muestra');
+
 // Portal del cliente
 Route::get('/acceder', [ClienteAuthController::class, 'showLogin'])->name('cliente.login');
 Route::post('/acceder', [ClienteAuthController::class, 'login'])->middleware('throttle:10,1')->name('cliente.login.post');
@@ -58,6 +71,7 @@ Route::get('/pagos/retorno', [PagoController::class, 'retorno'])
 
 // Webhook de Culqi (no requiere sesión)
 Route::post('/webhooks/culqi', [PagoController::class, 'webhook'])
+    ->middleware('throttle:60,1')
     ->name('webhooks.culqi');
 
 Route::get('/blog', [ArticuloController::class, 'blog'])->name('blog');

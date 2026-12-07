@@ -13,7 +13,7 @@ class ClienteActivo
     {
         $user = $request->user();
 
-        if (! $user instanceof User || ! $user->esCliente()) {
+        if (! $user instanceof User || ! $user->puedeUsarPortal()) {
             return redirect()->route('cliente.login');
         }
 

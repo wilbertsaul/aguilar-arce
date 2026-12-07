@@ -64,6 +64,7 @@ class SireRceService
             $comprobantes[] = [
                 'ruc_receptor' => trim($campos[0]),
                 'ruc' => trim($campos[12]),
+                'razon_social' => trim($campos[13] ?? ''),
                 'tipo' => trim($campos[6]),
                 'serie' => trim($campos[7]),
                 'numero' => trim($campos[9]),

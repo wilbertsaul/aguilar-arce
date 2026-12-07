@@ -33,6 +33,81 @@ class XmlComprobanteParser
         ];
     }
 
+    /**
+     * Datos completos para generar la representación referencial en PDF.
+     *
+     * @return array{
+     *   tipo: ?string, numero: ?string, fecha_emision: string, hora_emision: ?string, moneda: string,
+     *   emisor: array{ruc: ?string, razon_social: ?string, nombre_comercial: ?string, direccion: ?string},
+     *   receptor: array{tipo_doc: ?string, numero_doc: ?string, nombre: ?string, direccion: ?string},
+     *   items: list<array{cantidad: float, unidad: ?string, descripcion: string, valor_unitario: float, importe: float}>,
+     *   subtotal: ?float, igv: ?float, total: float, documento_referencia: ?string, leyendas: list<string>
+     * }
+     */
+    public function detalle(string $contenido, ?string $tipoEsperado = null): array
+    {
+        $xml = $this->cargar($contenido);
+        $base = $this->parse($contenido, $tipoEsperado);
+
+        $items = [];
+        $lineas = $xml->xpath('/*/cac:InvoiceLine | /*/cac:CreditNoteLine | /*/cac:DebitNoteLine') ?: [];
+
+        foreach ($lineas as $linea) {
+            $this->registrarNs($linea);
+
+            $cantidadNodo = ($linea->xpath('cbc:InvoicedQuantity | cbc:CreditedQuantity | cbc:DebitedQuantity') ?: [])[0] ?? null;
+
+            $items[] = [
+                'cantidad' => $cantidadNodo !== null ? (float) $cantidadNodo : 0.0,
+                'unidad' => $cantidadNodo !== null ? ((string) $cantidadNodo['unitCode'] ?: null) : null,
+                'descripcion' => trim(implode(' ', array_map('strval', $linea->xpath('cac:Item/cbc:Description') ?: []))) ?: '—',
+                'valor_unitario' => (float) $this->primerXpath($linea, 'cac:Price/cbc:PriceAmount'),
+                'importe' => (float) $this->primerXpath($linea, 'cbc:LineExtensionAmount'),
+            ];
+        }
+
+        $total = $this->primerXpath($xml, '/*/cac:LegalMonetaryTotal/cbc:PayableAmount | /*/cac:RequestedMonetaryTotal/cbc:PayableAmount');
+        $subtotal = $this->primerXpath($xml, '/*/cac:LegalMonetaryTotal/cbc:LineExtensionAmount | /*/cac:RequestedMonetaryTotal/cbc:LineExtensionAmount');
+        $igv = $this->primerXpath($xml, '/*/cac:TaxTotal/cbc:TaxAmount');
+
+        $leyendas = array_values(array_filter(array_map(
+            fn ($n) => trim((string) $n),
+            $xml->xpath('/*/cbc:Note') ?: []
+        )));
+
+        return [
+            'tipo' => $base['tipo_comprobante'],
+            'numero' => $this->primerXpath($xml, '/*/cbc:ID'),
+            'fecha_emision' => $base['fecha_emision'],
+            'hora_emision' => $this->primerXpath($xml, '/*/cbc:IssueTime'),
+            'moneda' => $base['moneda'],
+            'emisor' => [
+                'ruc' => $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyIdentification/cbc:ID'),
+                'razon_social' => $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyLegalEntity/cbc:RegistrationName'),
+                'nombre_comercial' => $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyName/cbc:Name'),
+                'direccion' => $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyLegalEntity/cac:RegistrationAddress/cac:AddressLine/cbc:Line'),
+            ],
+            'receptor' => [
+                'tipo_doc' => $this->primerXpath($xml, '/*/cac:AccountingCustomerParty/cac:Party/cac:PartyIdentification/cbc:ID/@schemeID'),
+                'numero_doc' => $this->primerXpath($xml, '/*/cac:AccountingCustomerParty/cac:Party/cac:PartyIdentification/cbc:ID'),
+                'nombre' => $this->primerXpath($xml, '/*/cac:AccountingCustomerParty/cac:Party/cac:PartyLegalEntity/cbc:RegistrationName'),
+                'direccion' => $this->primerXpath($xml, '/*/cac:AccountingCustomerParty/cac:Party/cac:PartyLegalEntity/cac:RegistrationAddress/cac:AddressLine/cbc:Line'),
+            ],
+            'items' => $items,
+            'subtotal' => $subtotal !== null ? (float) $subtotal : null,
+            'igv' => $igv !== null ? (float) $igv : null,
+            'total' => $total !== null ? (float) $total : $base['importe_total'],
+            'documento_referencia' => $this->primerXpath($xml, '/*/cac:DiscrepancyResponse/cbc:ReferenceID | /*/cac:BillingReference/cac:InvoiceDocumentReference/cbc:ID'),
+            'leyendas' => $leyendas,
+        ];
+    }
+
+    private function registrarNs(SimpleXMLElement $nodo): void
+    {
+        $nodo->registerXPathNamespace('cbc', self::NS_CBC);
+        $nodo->registerXPathNamespace('cac', self::NS_CAC);
+    }
+
     private function cargar(string $contenido): SimpleXMLElement
     {
         $contenido = trim($contenido);
