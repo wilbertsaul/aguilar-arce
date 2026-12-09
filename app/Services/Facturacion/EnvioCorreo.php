@@ -56,7 +56,7 @@ class EnvioCorreo
         try {
             $xml = $disco->get($c->xml_path);
             $archivos = [
-                'pdf' => $this->pdf->generar($xml),
+                'pdf' => $this->pdf->generar($xml, null, $c->ambiente === 'beta'),
                 'xml' => $xml,
                 'cdr' => $c->cdr_path && $disco->exists($c->cdr_path) ? $disco->get($c->cdr_path) : null,
             ];

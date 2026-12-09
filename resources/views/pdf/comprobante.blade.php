@@ -31,9 +31,15 @@
     .totales .t-dos { width: 8px; }
     .totales .t-val { border: 0.6px solid #000; text-align: right; padding: 1px 3px; width: 70px; }
     .leyenda { border: 0.6px solid #000; font-style: italic; padding: 2px 3px; margin-top: 3px; }
+    .marca-agua { position: fixed; top: 190px; left: -40px; width: 680px; text-align: center; transform: rotate(-35deg);
+        font-size: 44px; font-weight: bold; color: #c62828; opacity: 0.18; line-height: 1.2; }
+    .aviso-prueba { border: 1px solid #c62828; color: #c62828; font-weight: bold; text-align: center; padding: 3px; margin-top: 4px; font-size: 7.5px; }
 </style>
 </head>
 <body>
+@if ($prueba ?? false)
+    <div class="marca-agua">SIN VALIDEZ<br>AMBIENTE DE PRUEBAS SUNAT</div>
+@endif
 @php
     $m = fn ($n) => $simbolo.' '.number_format((float) $n, 2, '.', ',');
     $n2 = fn ($n) => number_format((float) $n, 2, '.', ',');
@@ -159,6 +165,9 @@
     </table>
 
     <div class="leyenda">{{ $leyenda }}</div>
+    @if ($prueba ?? false)
+        <div class="aviso-prueba">COMPROBANTE DE PRUEBA EMITIDO EN EL AMBIENTE BETA DE SUNAT: NO TIENE VALIDEZ TRIBUTARIA NI ESTÁ REGISTRADO EN SUNAT.</div>
+    @endif
 </div>
 </body>
 </html>

@@ -57,7 +57,7 @@ class EnvioWhatsApp
         RateLimiter::hit($clave, 60);
 
         try {
-            $pdf = $this->pdf->generar(Storage::disk(EnvioSunat::DISK)->get($c->xml_path));
+            $pdf = $this->pdf->generar(Storage::disk(EnvioSunat::DISK)->get($c->xml_path), null, $c->ambiente === 'beta');
         } catch (Throwable $e) {
             Log::warning('WhatsApp: no se pudo generar el PDF', ['comprobante' => $c->id, 'error' => $e->getMessage()]);
 

@@ -30,7 +30,7 @@ class VentaArchivoController extends Controller
                 ? $disco->download($c->cdr_path, 'R-'.$nombre.'.zip')
                 : abort(404, 'SUNAT aún no ha devuelto la constancia (CDR).'),
             'pdf' => $c->xml_path && $disco->exists($c->xml_path)
-                ? response($pdf->generar($disco->get($c->xml_path)), 200, [
+                ? response($pdf->generar($disco->get($c->xml_path), null, $c->ambiente === 'beta'), 200, [
                     'Content-Type' => 'application/pdf',
                     'Content-Disposition' => 'inline; filename="'.$nombre.'.pdf"',
                 ])

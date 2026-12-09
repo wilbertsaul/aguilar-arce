@@ -43,9 +43,12 @@ class PdfComprobanteService
     public function __construct(private readonly XmlComprobanteParser $parser) {}
 
     /**
+     * $prueba: comprobante del ambiente beta de SUNAT; el PDF lleva una marca
+     * de agua para que nadie lo tome por un comprobante válido.
+     *
      * @throws \Throwable si el XML no se puede interpretar
      */
-    public function generar(string $xml, ?string $tipoEsperado = null): string
+    public function generar(string $xml, ?string $tipoEsperado = null, bool $prueba = false): string
     {
         $c = $this->parser->detalle($xml, $tipoEsperado);
         $tipoNombre = self::TIPOS[$c['tipo'] ?? ''] ?? 'Comprobante electrónico';
@@ -59,6 +62,7 @@ class PdfComprobanteService
             'documento' => self::DOCUMENTOS[$c['receptor']['tipo_doc'] ?? ''] ?? 'DOC.',
             'unidades' => self::UNIDADES,
             'qr' => $this->qr($c),
+            'prueba' => $prueba,
             'leyenda' => 'Esta es una representación impresa de la '.mb_strtolower($tipoNombre)
                 .', generada a partir de su XML. Puede verificarla en SUNAT utilizando su clave SOL.',
         ])->setPaper('a4')

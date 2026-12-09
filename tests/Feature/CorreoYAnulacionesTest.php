@@ -81,6 +81,24 @@ class CorreoYAnulacionesTest extends TestCase
         $this->assertSame(['enviado', 'juan@cliente.pe'], [$c->fresh()->correo_estado, $c->fresh()->correo_email]);
     }
 
+    public function test_pdf_de_beta_lleva_marca_de_prueba_y_el_de_produccion_no(): void
+    {
+        $llamadas = [];
+        $this->mock(PdfComprobanteService::class, function ($m) use (&$llamadas) {
+            $m->shouldReceive('generar')->andReturnUsing(function ($xml, $tipo = null, $prueba = false) use (&$llamadas) {
+                $llamadas[] = $prueba;
+
+                return '%PDF-prueba';
+            });
+        });
+
+        app(EnvioCorreo::class)->enviar($this->aceptado(['ambiente' => 'beta']));
+        app(EnvioCorreo::class)->enviar($this->aceptado(['numero' => 2, 'ambiente' => 'produccion']));
+        $this->actingAs($this->cuenta->owner)->get(route('app.ventas.archivo', [Comprobante::where('numero', 1)->value('id'), 'pdf']))->assertOk();
+
+        $this->assertSame([true, false, true], $llamadas);
+    }
+
     public function test_html_del_correo_se_renderiza(): void
     {
         $html = (new ComprobanteElectronico($this->aceptado(), ['pdf' => 'x', 'xml' => 'y', 'cdr' => null]))->render();
