@@ -11,7 +11,7 @@ class Lote extends Model
     protected $table = 'lotes';
 
     protected $fillable = [
-        'user_id', 'ruc', 'periodo', 'tipo_libro', 'estado',
+        'user_id', 'empresa_id', 'ruc', 'periodo', 'tipo_libro', 'estado',
         'total_items', 'items_ok', 'items_error', 'archivo_path',
         'archivo_nombre', 'archivo_size', 'creditos_cliente',
         'creditos_jsonpe', 'error', 'iniciado_at', 'finalizado_at',
@@ -31,6 +31,17 @@ class Lote extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function empresa(): BelongsTo
+    {
+        return $this->belongsTo(Empresa::class);
+    }
+
+    /** Lote de Compras del sistema de facturación (no del portal de descargas). */
+    public function esCompras(): bool
+    {
+        return $this->empresa_id !== null;
     }
 
     public function items(): HasMany

@@ -48,6 +48,11 @@ class AppCuentaController extends Controller
         return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'cuenta.equipo', 'titulo' => 'Equipo']);
     }
 
+    public function compras(Request $request): View
+    {
+        return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'compras.lista', 'titulo' => 'Compras']);
+    }
+
     public function anulaciones(Request $request): View
     {
         return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'ventas.anulaciones', 'titulo' => 'Anulaciones']);

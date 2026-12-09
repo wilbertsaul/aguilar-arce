@@ -70,6 +70,7 @@ class SireRceService
                 'numero' => trim($campos[9]),
                 'fecha' => trim($campos[4]),
                 'total' => trim($campos[24] ?? ''),
+                'moneda' => trim($campos[25] ?? ''),
             ];
         }
 

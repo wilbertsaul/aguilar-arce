@@ -13,6 +13,7 @@
         "greenter/lite": "^5.5",
         "laravel/framework": "^13.8",
         "laravel/tinker": "^3.0",
+        "openspout/openspout": "^4.28",
         "spatie/laravel-honeypot": "*",
         "spatie/laravel-permission": "^8.5"
     },

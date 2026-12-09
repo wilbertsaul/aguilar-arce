@@ -68,6 +68,27 @@ class Empresa extends Model
         return $this->hasMany(Cliente::class);
     }
 
+    /** Lotes de Compras (uno por periodo). */
+    public function lotes(): HasMany
+    {
+        return $this->hasMany(Lote::class);
+    }
+
+    /**
+     * Credencial para SIRE y json.pe armada con los datos de la empresa (no se guarda:
+     * las claves siguen solo en la empresa, cifradas).
+     */
+    public function credencialSire(): SireCredencial
+    {
+        return new SireCredencial([
+            'ruc' => $this->ruc,
+            'sol_usuario' => $this->sol_usuario,
+            'sol_clave' => $this->sol_clave,
+            'client_id' => $this->api_client_id,
+            'client_secret' => $this->api_client_secret,
+        ]);
+    }
+
     public function productos(): HasMany
     {
         return $this->hasMany(Producto::class);

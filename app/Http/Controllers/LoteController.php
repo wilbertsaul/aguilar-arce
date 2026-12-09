@@ -15,6 +15,7 @@ class LoteController extends Controller
     public function index(Request $request)
     {
         $lotes = Lote::where('user_id', $request->user()->id)
+            ->whereNull('empresa_id')
             ->latest()
             ->paginate(15);
 
@@ -129,6 +130,7 @@ class LoteController extends Controller
 
         // Evitar lotes duplicados en estado activo para el mismo período.
         $existe = Lote::where('user_id', $user->id)
+            ->whereNull('empresa_id')
             ->where('ruc', $ruc)
             ->where('periodo', $periodo)
             ->whereIn('estado', ['pendiente', 'listando', 'descargando', 'empaquetando'])
@@ -153,7 +155,8 @@ class LoteController extends Controller
 
     public function estado(Request $request, Lote $lote): JsonResponse
     {
-        abort_unless($lote->user_id === $request->user()->id, 403);
+        // Los lotes de Compras (por empresa) se ven solo desde /app/compras.
+        abort_unless($lote->user_id === $request->user()->id && ! $lote->esCompras(), 403);
 
         return response()->json([
             'id' => $lote->id,
@@ -172,7 +175,8 @@ class LoteController extends Controller
 
     public function descargarZip(Request $request, Lote $lote)
     {
-        abort_unless($lote->user_id === $request->user()->id, 403);
+        // Los lotes de Compras (por empresa) se ven solo desde /app/compras.
+        abort_unless($lote->user_id === $request->user()->id && ! $lote->esCompras(), 403);
         abort_unless($lote->zipDisponible(), 404);
 
         $ruta = Storage::disk('local')->path($lote->archivo_path);
