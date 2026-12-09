@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Creditos\ComprobanteCacheService;
 use App\Services\Creditos\JsonpeLedger;
 use App\Services\JsonPe\JsonPeClientService;
+use App\Services\Sunat\PdfComprobanteService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,8 @@ class DescargarComprobanteLote implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 2;
+    // Un solo intento: reintentar volvería a llamar (y pagar) a json.pe.
+    public int $tries = 1;
     public int $timeout = 300;
 
     public function __construct(public int $loteId, public int $loteItemId) {}
@@ -28,7 +30,8 @@ class DescargarComprobanteLote implements ShouldQueue
     public function handle(
         JsonPeClientService $jsonpe,
         ComprobanteCacheService $cache,
-        JsonpeLedger $ledger
+        JsonpeLedger $ledger,
+        PdfComprobanteService $pdfService
     ): void {
         $lote = Lote::find($this->loteId);
         $item = LoteItem::find($this->loteItemId);
@@ -53,7 +56,7 @@ class DescargarComprobanteLote implements ShouldQueue
         $solPass = $cred?->sol_principal_clave ?: $cred?->sol_clave;
 
         try {
-            $this->procesar($lote, $item, $user, $sub, $ilimitado, $jsonpe, $cache, $ledger, $solUser, $solPass);
+            $this->procesar($lote, $item, $user, $sub, $ilimitado, $jsonpe, $cache, $ledger, $pdfService, $solUser, $solPass);
         } catch (Throwable $e) {
             $item->update(['estado' => 'error', 'error' => $e->getMessage()]);
             $lote->increment('items_error');
@@ -70,6 +73,7 @@ class DescargarComprobanteLote implements ShouldQueue
         JsonPeClientService $jsonpe,
         ComprobanteCacheService $cache,
         JsonpeLedger $ledger,
+        PdfComprobanteService $pdfService,
         ?string $solUser,
         ?string $solPass
     ): void {
@@ -99,59 +103,73 @@ class DescargarComprobanteLote implements ShouldQueue
             }
         }
 
-        DB::beginTransaction();
-        try {
-            $origen = 'cache';
-            $creditosJsonpe = 0;
-            $xmlData = null;
+        $referencia = "lote:{$lote->id}:{$rucEmisor}-{$tipo}-{$serie}-{$correlativo}";
+        $funcionLedger = $ilimitado ? 'prueba' : 'lote';
+        $costoXml = (int) config('jsonpe.costo_xml', 10);
+        $origen = 'cache';
+        $creditosJsonpe = 0;
 
-            $cached = $cache->get($hash);
-            if ($cached !== null) {
-                $xmlData = $cached;
-            } else {
-                if (! $ilimitado && ! $jsonpe->isConfigured()) {
-                    throw new \RuntimeException('Servicio no configurado.');
-                }
-                if (! $ilimitado && ! $ledger->tienePresupuesto('lote', 10)) {
-                    throw new \RuntimeException('Servicio temporalmente sin capacidad.');
-                }
-
-                $xml = $jsonpe->descargarXml($ruc, (string) $solUser, (string) $solPass, $rucEmisor, $tipo, $serie, $correlativo);
-                $creditosJsonpe = 10;
-
-                // El PDF es un segundo consumo real en json.pe (10 creditos).
-                $pdf = null;
-                if ($ilimitado || $ledger->tienePresupuesto('lote', 20)) {
-                    try {
-                        $pdf = $jsonpe->descargarPdf($ruc, (string) $solUser, (string) $solPass, $rucEmisor, $tipo, $serie, $correlativo);
-                        $creditosJsonpe += 10;
-                    } catch (Throwable $e) {
-                        // PDF opcional
-                    }
-                }
-
-                // Respaldo: si el ZIP del XML no trajo CDR, intentar /sunat/cdr.
-                if (empty($xml['cdr'])) {
-                    try {
-                        $cdr = $jsonpe->descargarCdr($rucEmisor, $tipo, $serie, $correlativo);
-                        if ($cdr !== null) {
-                            $xml['cdr'] = $cdr['cdr'];
-                            $xml['cdr_nombre'] = $cdr['cdr_nombre'];
-                        }
-                    } catch (Throwable $e) {
-                        // CDR opcional; /sunat/cdr aun no disponible en json.pe.
-                    }
-                }
-
-                $xml['pdf'] = $pdf;
-                $xmlData = $xml;
-
-                $cache->put($hash, $rucEmisor, $tipo, $serie, $correlativo, $xmlData, (int) config('jsonpe.cache_comprobantes_dias', 30));
-
-                $origen = 'jsonpe';
+        $xmlData = $cache->get($hash);
+        if ($xmlData === null) {
+            if (! $ilimitado && ! $jsonpe->isConfigured()) {
+                throw new \RuntimeException('Servicio no configurado.');
+            }
+            if (! $ilimitado && ! $ledger->tienePresupuesto('lote', $costoXml)) {
+                throw new \RuntimeException('Servicio temporalmente sin capacidad.');
             }
 
+            // Solo se pide el XML (su ZIP trae también el CDR); el PDF se
+            // genera localmente a partir del XML, sin costo en json.pe.
+            try {
+                $xmlData = $jsonpe->descargarXml($ruc, (string) $solUser, (string) $solPass, $rucEmisor, $tipo, $serie, $correlativo);
+            } catch (Throwable $e) {
+                // json.pe cobra también los intentos fallidos: se registran
+                // fuera de la transacción para que el gasto quede reflejado.
+                $ledger->registrar($funcionLedger, $costoXml, $user->id, $referencia, [
+                    'origen' => 'jsonpe',
+                    'documentos' => 'xml',
+                    'fallido' => true,
+                    'error' => mb_substr($e->getMessage(), 0, 200),
+                ]);
+                $lote->increment('creditos_jsonpe', $costoXml);
+
+                throw $e;
+            }
+            $creditosJsonpe = $costoXml;
+            $origen = 'jsonpe';
+            $ledger->registrar($funcionLedger, $creditosJsonpe, $user->id, $referencia, [
+                'origen' => 'jsonpe',
+                'documentos' => 'xml',
+            ]);
+
+            // Respaldo: si el ZIP del XML no trajo CDR, intentar /sunat/cdr.
+            if (empty($xmlData['cdr'])) {
+                try {
+                    $cdr = $jsonpe->descargarCdr($rucEmisor, $tipo, $serie, $correlativo);
+                    if ($cdr !== null) {
+                        $xmlData['cdr'] = $cdr['cdr'];
+                        $xmlData['cdr_nombre'] = $cdr['cdr_nombre'];
+                    }
+                } catch (Throwable $e) {
+                    // CDR opcional; /sunat/cdr aun no disponible en json.pe.
+                }
+            }
+
+            $xmlData['pdf'] = null;
+            $cache->put($hash, $rucEmisor, $tipo, $serie, $correlativo, $xmlData, (int) config('jsonpe.cache_comprobantes_dias', 30));
+        }
+
+        DB::beginTransaction();
+        try {
+            // PDF: el de la caché si existe; si no, generado desde el XML.
             $pdf = $xmlData['pdf'] ?? null;
+            if ($pdf === null) {
+                try {
+                    $pdf = $pdfService->generar($xmlData['xml'], $tipo);
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
 
             $base = "descargas/{$lote->id}/{$rucEmisor}/{$serie}-".(ltrim($correlativo, '0') ?: '0');
             Storage::disk('local')->put("{$base}/{$serie}-{$correlativo}.xml", $xmlData['xml']);
@@ -196,16 +214,6 @@ class DescargarComprobanteLote implements ShouldQueue
             $lote->increment('creditos_cliente', $ilimitado ? 0 : 1);
             $lote->increment('creditos_jsonpe', $creditosJsonpe);
 
-            if ($creditosJsonpe > 0) {
-                $ledger->registrar(
-                    $ilimitado ? 'prueba' : 'lote',
-                    $creditosJsonpe,
-                    $user->id,
-                    "lote:{$lote->id}:{$rucEmisor}-{$tipo}-{$serie}-{$correlativo}",
-                    ['origen' => 'jsonpe']
-                );
-            }
-
             DB::commit();
         } catch (Throwable $e) {
             DB::rollBack();
@@ -213,6 +221,24 @@ class DescargarComprobanteLote implements ShouldQueue
             $lote->increment('items_error');
         }
 
+        $this->empaquetarSiCorresponde($lote);
+    }
+
+    /**
+     * El worker mató el job (p. ej. timeout): marcar el ítem para que el lote
+     * pueda terminar de empaquetarse.
+     */
+    public function failed(?Throwable $e): void
+    {
+        $lote = Lote::find($this->loteId);
+        $item = LoteItem::find($this->loteItemId);
+
+        if (! $lote || ! $item || in_array($item->estado, ['ok', 'error', 'sin_credito'], true)) {
+            return;
+        }
+
+        $item->update(['estado' => 'error', 'error' => 'La descarga tardó demasiado. Intenta nuevamente.']);
+        $lote->increment('items_error');
         $this->empaquetarSiCorresponde($lote);
     }
 

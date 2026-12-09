@@ -34,7 +34,7 @@ class XmlComprobanteParser
     }
 
     /**
-     * Datos completos para generar la representación referencial en PDF.
+     * Datos completos para generar la representación impresa en PDF.
      *
      * @return array{
      *   tipo: ?string, numero: ?string, fecha_emision: string, hora_emision: ?string, moneda: string,
@@ -60,9 +60,11 @@ class XmlComprobanteParser
             $items[] = [
                 'cantidad' => $cantidadNodo !== null ? (float) $cantidadNodo : 0.0,
                 'unidad' => $cantidadNodo !== null ? ((string) $cantidadNodo['unitCode'] ?: null) : null,
-                'descripcion' => trim(implode(' ', array_map('strval', $linea->xpath('cac:Item/cbc:Description') ?: []))) ?: '—',
+                'codigo' => $this->primerXpath($linea, 'cac:Item/cac:SellersItemIdentification/cbc:ID'),
+                'descripcion' => trim(preg_replace('/\s+/u', ' ', implode(' ', array_map('strval', $linea->xpath('cac:Item/cbc:Description') ?: [])))) ?: '—',
                 'valor_unitario' => (float) $this->primerXpath($linea, 'cac:Price/cbc:PriceAmount'),
                 'importe' => (float) $this->primerXpath($linea, 'cbc:LineExtensionAmount'),
+                'icbper' => $this->sumaTributo($linea, 'cac:TaxTotal/cac:TaxSubtotal', '7152', 'cbc:TaxAmount'),
             ];
         }
 
@@ -75,7 +77,56 @@ class XmlComprobanteParser
             $xml->xpath('/*/cbc:Note') ?: []
         )));
 
-        return [
+        // Totales por tipo de afectación (catálogo 05) a nivel de cabecera.
+        $sub = '/*/cac:TaxTotal/cac:TaxSubtotal';
+        $monetario = '/*/cac:LegalMonetaryTotal | /*/cac:RequestedMonetaryTotal';
+        $descuentoGlobal = 0.0;
+        $cargosGlobales = 0.0;
+        foreach ($xml->xpath('/*/cac:AllowanceCharge') ?: [] as $ac) {
+            $this->registrarNs($ac);
+            $monto = (float) $this->primerXpath($ac, 'cbc:Amount');
+            if (strtolower((string) $this->primerXpath($ac, 'cbc:ChargeIndicator')) === 'true') {
+                $cargosGlobales += $monto;
+            } else {
+                $descuentoGlobal += $monto;
+            }
+        }
+
+        $direccionEmisor = $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyLegalEntity/cac:RegistrationAddress/cac:AddressLine/cbc:Line');
+        $ubicacionEmisor = implode('-', array_filter([
+            $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyLegalEntity/cac:RegistrationAddress/cbc:CityName'),
+            $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyLegalEntity/cac:RegistrationAddress/cbc:CountrySubentity'),
+            $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyLegalEntity/cac:RegistrationAddress/cbc:District'),
+        ])) ?: null;
+
+        $extra = [
+            'fecha_vencimiento' => $this->primerXpath($xml, '/*/cbc:DueDate | /*/cac:PaymentTerms/cbc:PaymentDueDate'),
+            'forma_pago' => $this->primerXpath($xml, "/*/cac:PaymentTerms[cbc:ID='FormaPago']/cbc:PaymentMeansID"),
+            'hash' => $this->primerXpath($xml, '//*[local-name()="DigestValue"]'),
+            'motivo' => $this->primerXpath($xml, '/*/cac:DiscrepancyResponse/cbc:Description'),
+            // Textos libres del emisor (ext:ExtensionContent/CustomText/Text[@name]).
+            'textos' => array_values(array_filter(array_map(
+                fn ($n) => ['nombre' => trim((string) $n['name']), 'valor' => trim((string) $n)],
+                $xml->xpath('//*[local-name()="CustomText"]/*[local-name()="Text"]') ?: []
+            ), fn ($t) => $t['nombre'] !== '' || $t['valor'] !== '')),
+            'totales' => [
+                'descuento_global' => $descuentoGlobal,
+                'gravado' => $this->sumaTributo($xml, $sub, '1000', 'cbc:TaxableAmount'),
+                'inafecto' => $this->sumaTributo($xml, $sub, '9998', 'cbc:TaxableAmount'),
+                'exonerado' => $this->sumaTributo($xml, $sub, '9997', 'cbc:TaxableAmount'),
+                'gratuito' => $this->sumaTributo($xml, $sub, '9996', 'cbc:TaxableAmount'),
+                'exportacion' => $this->sumaTributo($xml, $sub, '9995', 'cbc:TaxableAmount'),
+                'descuentos' => (float) $this->primerXpath($xml, "({$monetario})/cbc:AllowanceTotalAmount"),
+                'otros_tributos' => $this->sumaTributo($xml, $sub, '9999', 'cbc:TaxAmount'),
+                'otros_cargos' => (float) ($this->primerXpath($xml, "({$monetario})/cbc:ChargeTotalAmount") ?? $cargosGlobales),
+                'isc' => $this->sumaTributo($xml, $sub, '2000', 'cbc:TaxAmount'),
+                'igv' => $this->sumaTributo($xml, $sub, '1000', 'cbc:TaxAmount') + $this->sumaTributo($xml, $sub, '1016', 'cbc:TaxAmount'),
+                'icbper' => $this->sumaTributo($xml, $sub, '7152', 'cbc:TaxAmount'),
+                'anticipos' => (float) $this->primerXpath($xml, "({$monetario})/cbc:PrepaidAmount"),
+            ],
+        ];
+
+        return $extra + [
             'tipo' => $base['tipo_comprobante'],
             'numero' => $this->primerXpath($xml, '/*/cbc:ID'),
             'fecha_emision' => $base['fecha_emision'],
@@ -85,7 +136,8 @@ class XmlComprobanteParser
                 'ruc' => $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyIdentification/cbc:ID'),
                 'razon_social' => $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyLegalEntity/cbc:RegistrationName'),
                 'nombre_comercial' => $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyName/cbc:Name'),
-                'direccion' => $this->primerXpath($xml, '/*/cac:AccountingSupplierParty/cac:Party/cac:PartyLegalEntity/cac:RegistrationAddress/cac:AddressLine/cbc:Line'),
+                'direccion' => $direccionEmisor,
+                'ubicacion' => $ubicacionEmisor,
             ],
             'receptor' => [
                 'tipo_doc' => $this->primerXpath($xml, '/*/cac:AccountingCustomerParty/cac:Party/cac:PartyIdentification/cbc:ID/@schemeID'),
@@ -100,6 +152,22 @@ class XmlComprobanteParser
             'documento_referencia' => $this->primerXpath($xml, '/*/cac:DiscrepancyResponse/cbc:ReferenceID | /*/cac:BillingReference/cac:InvoiceDocumentReference/cbc:ID'),
             'leyendas' => $leyendas,
         ];
+    }
+
+    /**
+     * Suma $campo de los TaxSubtotal cuyo tributo (catálogo 05) es $codigo.
+     */
+    private function sumaTributo(SimpleXMLElement $nodo, string $rutaSubtotales, string $codigo, string $campo): float
+    {
+        $suma = 0.0;
+        foreach ($nodo->xpath($rutaSubtotales) ?: [] as $subtotal) {
+            $this->registrarNs($subtotal);
+            if ($this->primerXpath($subtotal, 'cac:TaxCategory/cac:TaxScheme/cbc:ID') === $codigo) {
+                $suma += (float) $this->primerXpath($subtotal, $campo);
+            }
+        }
+
+        return round($suma, 2);
     }
 
     private function registrarNs(SimpleXMLElement $nodo): void

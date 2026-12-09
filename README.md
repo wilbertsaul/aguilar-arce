@@ -22,7 +22,7 @@ La página tiene dos pestañas reales:
 1. Abrir `http://127.0.0.1:8000/descarga-sunat` → pestaña **Listado por mes (real)**.
 2. Marcar "Ya tengo mi Client ID y Client Secret" e ingresar RUC, usuario SOL, clave SOL, Client ID, Client Secret y el período.
 3. Esperar el listado. Revisar paginación (10 por página) y que solo 2 filas tengan "Descargar muestra".
-4. Descargar una muestra: el ZIP trae el XML, el CDR (si SUNAT lo incluyó) y `*-referencial.pdf`. El segundo intento debe bloquearse.
+4. Descargar una muestra: el ZIP trae el XML, el CDR (si SUNAT lo incluyó) y el PDF generado desde el XML (`SERIE-NUMERO.pdf`). El segundo intento debe bloquearse.
 5. Para repetir el mismo día con el mismo RUC hay que limpiar los cupos: `php artisan cache:clear` (solo en local).
 
 ### Cupos y créditos

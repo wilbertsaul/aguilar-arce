@@ -190,7 +190,7 @@ XML;
         $archivos = $this->archivosDelZip($resp->streamedContent());
         $this->assertContains('20999999991-01-F001-2.xml', $archivos);
         $this->assertContains('R-20999999991-01-F001-2.xml', $archivos);
-        $this->assertContains('F001-2-referencial.pdf', $archivos);
+        $this->assertContains('F001-2.pdf', $archivos);
 
         Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), '/sunat/pdf'));
         $this->assertSame(10, (int) JsonpeConsumo::sum('creditos'));
@@ -388,7 +388,7 @@ XML;
         ]);
 
         $resp->assertOk();
-        $this->assertContains('F001-2-referencial.pdf', $this->archivosDelZip($resp->streamedContent()));
+        $this->assertContains('F001-2.pdf', $this->archivosDelZip($resp->streamedContent()));
         Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), '/sunat/pdf'));
         $this->assertSame(1, (int) Cache::get('descarga:sunat:global:'.now()->toDateString()));
     }

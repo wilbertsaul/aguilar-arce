@@ -63,7 +63,7 @@
             <h2 class="font-byt font-extrabold text-xl text-byt-navy">Descarga de un comprobante</h2>
             <p class="text-sm text-byt-grey mt-1 mb-6">
                 Ingresa tus credenciales SOL (usuario principal) y los datos del comprobante. Se descargará un ZIP con el XML,
-                el CDR (si SUNAT lo incluye) y un PDF referencial generado a partir del XML.
+                el CDR (si SUNAT lo incluye) y el PDF (representación impresa) generado a partir del XML.
             </p>
 
             <form id="form-individual" class="space-y-5">
@@ -251,7 +251,7 @@
                     <span id="lst-total" class="text-xs text-byt-grey"></span>
                 </div>
                 <p class="text-sm text-byt-grey mt-1 mb-5">
-                    Puedes descargar <strong>1</strong> de los {{ $descargaConfig['validos'] }} comprobantes habilitados como muestra (XML + CDR + PDF referencial).
+                    Puedes descargar <strong>1</strong> de los {{ $descargaConfig['validos'] }} comprobantes habilitados como muestra (XML + CDR + PDF).
                     Para descargar todos, <a href="{{ $waTodos }}" target="_blank" rel="noopener noreferrer" class="text-byt-blue font-semibold underline">contáctanos</a>.
                 </p>
 
@@ -310,7 +310,7 @@
             <span class="material-symbols-outlined text-[20px] text-byt-blue mt-0.5">info</span>
             <p class="text-xs text-byt-grey leading-relaxed">
                 <strong class="text-byt-navy">Sobre los documentos.</strong> El XML y el CDR provienen de SUNAT. El PDF incluido es una
-                <strong>representación referencial generada a partir del XML</strong>, no la representación impresa oficial: el documento con validez legal es el XML firmado.
+                <strong>representación impresa generada a partir del XML</strong>, con el mismo formato que la de SUNAT: el documento con validez legal es el XML firmado.
                 El CDR puede no estar disponible para algunos comprobantes (por ejemplo, boletas informadas por resumen diario).
             </p>
         </div>

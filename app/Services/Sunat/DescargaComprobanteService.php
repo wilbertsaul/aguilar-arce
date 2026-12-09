@@ -121,9 +121,8 @@ class DescargaComprobanteService
         } else {
             try {
                 $pdfBytes = $this->pdf->generar($datos['xml'], $tipo);
-                $pdfNombre = "{$base}-referencial.pdf";
                 $pdfModo = 'generado';
-                $leeme[] = "- {$pdfNombre}: representación referencial generada a partir del XML. No es la representación impresa oficial (no incluye QR ni hash de SUNAT). El documento con validez legal es el XML firmado.";
+                $leeme[] = "- {$pdfNombre}: representación impresa generada a partir del XML del comprobante. El documento con validez legal es el XML firmado.";
             } catch (Throwable $e) {
                 report($e);
                 $leeme[] = '- No se pudo generar el PDF porque el XML no se pudo interpretar. El XML incluido es el documento válido.';

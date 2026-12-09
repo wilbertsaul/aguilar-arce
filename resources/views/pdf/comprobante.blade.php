@@ -4,120 +4,161 @@
 <meta charset="utf-8">
 <title>{{ $tipoNombre }} {{ $c['numero'] }}</title>
 <style>
-    @page { margin: 28px 32px; }
-    body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #1f2937; }
-    .aviso { background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; padding: 6px 8px; font-size: 9px; margin-bottom: 12px; }
-    table { width: 100%; border-collapse: collapse; }
-    .cab td { vertical-align: top; }
-    .emisor h1 { font-size: 14px; margin: 0 0 4px; color: #0b1f3a; }
-    .caja { border: 2px solid #0b1f3a; text-align: center; padding: 10px; }
-    .caja .ruc { font-size: 12px; font-weight: bold; }
-    .caja .tipo { font-size: 12px; font-weight: bold; background: #0b1f3a; color: #fff; padding: 4px; margin: 6px 0; }
-    .caja .num { font-size: 13px; font-weight: bold; }
-    .bloque { border: 1px solid #d1d5db; padding: 8px; margin-top: 12px; }
-    .bloque td { padding: 2px 4px; }
-    .etq { color: #6b7280; width: 110px; }
-    .items { margin-top: 12px; }
-    .items th { background: #0b1f3a; color: #fff; padding: 5px; font-size: 9px; text-align: left; }
-    .items td { border-bottom: 1px solid #e5e7eb; padding: 5px; }
-    .num-col { text-align: right; white-space: nowrap; }
-    .totales { width: 45%; margin-left: 55%; margin-top: 10px; }
-    .totales td { padding: 3px 5px; }
-    .totales .total td { font-weight: bold; font-size: 12px; border-top: 2px solid #0b1f3a; }
-    .pie { margin-top: 18px; font-size: 8.5px; color: #6b7280; }
+    @page { margin: 24px 22px; }
+    body { font-family: DejaVu Sans, sans-serif; font-size: 7px; color: #000; margin: 0; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { padding: 0; vertical-align: top; }
+    .marco { border: 0.6px solid #000; padding: 6px 7px 6px 7px; }
+    .emisor-nombre { font-weight: bold; font-size: 7.5px; padding-top: 14px; }
+    .emisor-ubic { padding-top: 16px; }
+    .caja { border: 1.4px solid #000; text-align: center; font-weight: bold; font-size: 8px; line-height: 1.75; padding: 2px 4px; }
+    .sep { border-bottom: 0.8px solid #000; height: 4px; margin-bottom: 4px; }
+    .datos td { padding: 1.5px 0; }
+    .datos .etq { width: 26%; }
+    .datos .dos { width: 1%; padding-right: 3px; }
+    .items { margin-top: 3px; border-bottom: 0.8px solid #000; }
+    .items th { font-weight: bold; border-top: 0.8px solid #000; border-bottom: 0.8px solid #000; padding: 2px 3px; text-align: center; }
+    .items td { padding: 1.5px 3px; }
+    .der { text-align: right; }
+    .cen { text-align: center; }
+    .resumen { margin-top: 3px; }
+    .son { font-weight: bold; padding-top: 3px; }
+    .obs { padding-top: 5px; }
+    .qr { padding-top: 14px; }
+    .totales { border: 0.6px solid #000; padding: 2px 3px; }
+    .totales td { padding: 1.3px 0; }
+    .totales .t-etq { text-align: right; padding-right: 6px; }
+    .totales .t-dos { width: 8px; }
+    .totales .t-val { border: 0.6px solid #000; text-align: right; padding: 1px 3px; width: 70px; }
+    .leyenda { border: 0.6px solid #000; font-style: italic; padding: 2px 3px; margin-top: 3px; }
 </style>
 </head>
 <body>
 @php
-    $fmt = fn ($n) => $n === null ? '—' : number_format((float) $n, 2, '.', ',');
-    $docTipos = ['6' => 'RUC', '1' => 'DNI', '4' => 'C.E.', '7' => 'Pasaporte', '0' => 'Doc.'];
+    $m = fn ($n) => $simbolo.' '.number_format((float) $n, 2, '.', ',');
+    $n2 = fn ($n) => number_format((float) $n, 2, '.', ',');
+    // Valor unitario tal como viene en el XML (SUNAT no lo redondea), mínimo 2 decimales.
+    $vu = fn ($n) => round((float) $n, 2) == (float) $n ? $n2($n) : rtrim(number_format((float) $n, 10, '.', ''), '0');
+    $cant = fn ($n) => rtrim(rtrim(number_format((float) $n, 4, '.', ','), '0'), '.');
+    $t = $c['totales'];
+    $esNota = in_array($c['tipo'], ['07', '08'], true);
 @endphp
 
-<div class="aviso">
-    <strong>Representación referencial generada a partir del XML — no es la representación impresa oficial.</strong>&nbsp;
-    Documento generado por BYT SOLUTION a partir del XML del comprobante; no incluye código QR ni hash de SUNAT.
-    El documento con validez legal es el XML firmado.
-</div>
-
-<table class="cab">
-    <tr>
-        <td class="emisor" style="width:62%">
-            <h1>{{ $c['emisor']['razon_social'] ?? 'Emisor' }}</h1>
-            @if ($c['emisor']['nombre_comercial'])<div>{{ $c['emisor']['nombre_comercial'] }}</div>@endif
-            @if ($c['emisor']['direccion'])<div>{{ $c['emisor']['direccion'] }}</div>@endif
-        </td>
-        <td style="width:38%">
-            <div class="caja">
-                <div class="ruc">RUC {{ $c['emisor']['ruc'] ?? '—' }}</div>
-                <div class="tipo">{{ mb_strtoupper($tipoNombre) }}</div>
-                <div class="num">{{ $c['numero'] ?? '—' }}</div>
-            </div>
-        </td>
-    </tr>
-</table>
-
-<div class="bloque">
+<div class="marco">
     <table>
         <tr>
-            <td class="etq">Cliente</td>
-            <td>{{ $c['receptor']['nombre'] ?? '—' }}</td>
-            <td class="etq">Fecha de emisión</td>
-            <td>{{ \Carbon\Carbon::parse($c['fecha_emision'])->format('d/m/Y') }}{{ $c['hora_emision'] ? ' '.$c['hora_emision'] : '' }}</td>
+            <td style="width:58%">
+                <div class="emisor-nombre">{{ $c['emisor']['razon_social'] ?? $c['emisor']['nombre_comercial'] }}</div>
+                @if ($c['emisor']['direccion'])<div style="padding-top:4px">{{ $c['emisor']['direccion'] }}</div>@endif
+                <div class="emisor-ubic">{{ $c['emisor']['ubicacion'] }}</div>
+            </td>
+            <td style="width:42%">
+                <div class="caja">
+                    {{ mb_strtoupper($tipoNombre) }}<br>
+                    RUC: {{ $c['emisor']['ruc'] }}<br>
+                    {{ $c['numero'] }}
+                </div>
+            </td>
         </tr>
-        <tr>
-            <td class="etq">{{ $docTipos[$c['receptor']['tipo_doc'] ?? ''] ?? 'Documento' }}</td>
-            <td>{{ $c['receptor']['numero_doc'] ?? '—' }}</td>
-            <td class="etq">Moneda</td>
-            <td>{{ $c['moneda'] }}</td>
-        </tr>
-        @if ($c['receptor']['direccion'])
-            <tr><td class="etq">Dirección</td><td colspan="3">{{ $c['receptor']['direccion'] }}</td></tr>
+    </table>
+    <div class="sep"></div>
+
+    <table class="datos">
+        @if ($c['fecha_vencimiento'])
+            <tr><td class="etq">Fecha de Vencimiento</td><td class="dos">:</td><td style="width:43%">{{ $c['fecha_vencimiento'] }}</td>
+                <td>@if ($c['forma_pago'])Forma de pago : {{ $c['forma_pago'] }}@endif</td></tr>
         @endif
-        @if ($c['documento_referencia'])
-            <tr><td class="etq">Doc. referencia</td><td colspan="3">{{ $c['documento_referencia'] }}</td></tr>
+        <tr><td class="etq">Fecha de Emisión</td><td class="dos">:</td><td style="width:43%">{{ $c['fecha_emision'] }}{{ $c['hora_emision'] ? ' '.$c['hora_emision'] : '' }}</td>
+            <td>@if (! $c['fecha_vencimiento'] && $c['forma_pago'])Forma de pago : {{ $c['forma_pago'] }}@endif</td></tr>
+        <tr><td class="etq">Señor(es)</td><td class="dos">:</td><td colspan="2">{{ $c['receptor']['nombre'] ?? '-' }}</td></tr>
+        <tr><td class="etq">{{ $documento }}</td><td class="dos">:</td><td colspan="2">{{ $c['receptor']['numero_doc'] ?? '-' }}</td></tr>
+        <tr><td class="etq">Dirección del Cliente</td><td class="dos">:</td><td colspan="2">{{ $c['receptor']['direccion'] }}</td></tr>
+        <tr><td class="etq">Tipo de Moneda</td><td class="dos">:</td><td colspan="2">{{ $monedaNombre }}</td></tr>
+        @if ($esNota && $c['documento_referencia'])
+            <tr><td class="etq">Documento que modifica</td><td class="dos">:</td><td colspan="2">{{ $c['documento_referencia'] }}</td></tr>
+        @endif
+        @if ($esNota && $c['motivo'])
+            <tr><td class="etq">Motivo o Sustento</td><td class="dos">:</td><td colspan="2">{{ $c['motivo'] }}</td></tr>
         @endif
     </table>
-</div>
 
-<table class="items">
-    <thead>
-        <tr>
-            <th style="width:10%">Cant.</th>
-            <th style="width:10%">Unidad</th>
-            <th>Descripción</th>
-            <th class="num-col" style="width:15%">V. unitario</th>
-            <th class="num-col" style="width:15%">Importe</th>
-        </tr>
-    </thead>
-    <tbody>
-        @forelse ($c['items'] as $item)
+    <table class="items">
+        <thead>
             <tr>
-                <td>{{ rtrim(rtrim(number_format($item['cantidad'], 4, '.', ''), '0'), '.') }}</td>
-                <td>{{ $item['unidad'] ?? '' }}</td>
-                <td>{{ $item['descripcion'] }}</td>
-                <td class="num-col">{{ $fmt($item['valor_unitario']) }}</td>
-                <td class="num-col">{{ $fmt($item['importe']) }}</td>
+                <th style="width:8%">Cantidad</th>
+                <th style="width:10%">Unidad Medida</th>
+                <th style="width:9%; text-align:left">Código</th>
+                <th>Descripción</th>
+                <th style="width:12%">Valor Unitario</th>
+                <th style="width:9%">ICBPER</th>
             </tr>
-        @empty
-            <tr><td colspan="5">El XML no contiene líneas de detalle.</td></tr>
-        @endforelse
-    </tbody>
-</table>
+        </thead>
+        <tbody>
+            @forelse ($c['items'] as $item)
+                <tr>
+                    <td class="der">{{ $cant($item['cantidad']) }}</td>
+                    <td class="cen">{{ $unidades[$item['unidad'] ?? ''] ?? $item['unidad'] }}</td>
+                    <td>{{ $item['codigo'] }}</td>
+                    <td>{{ $item['descripcion'] }}</td>
+                    <td class="der">{{ $vu($item['valor_unitario']) }}</td>
+                    <td class="der">{{ $n2($item['icbper']) }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="6">El XML no contiene líneas de detalle.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
 
-<table class="totales">
-    <tr><td>Op. gravadas / valor de venta</td><td class="num-col">{{ $c['moneda'] }} {{ $fmt($c['subtotal']) }}</td></tr>
-    <tr><td>IGV / impuestos</td><td class="num-col">{{ $c['moneda'] }} {{ $fmt($c['igv']) }}</td></tr>
-    <tr class="total"><td>Importe total</td><td class="num-col">{{ $c['moneda'] }} {{ $fmt($c['total']) }}</td></tr>
-</table>
+    <table class="resumen">
+        <tr>
+            <td style="width:64%; padding-right:8px">
+                <div class="son">SON: {{ $son }}</div>
+                @if ($c['textos'])
+                    <div class="obs">
+                        @foreach ($c['textos'] as $texto)
+                            <strong>{{ $texto['nombre'] }}:</strong>{{ $texto['valor'] }}
+                        @endforeach
+                    </div>
+                @elseif ($c['leyendas'])
+                    <div class="obs"><strong>Observación:</strong> {{ implode(' / ', $c['leyendas']) }}</div>
+                @endif
+                @if ($qr)
+                    <div class="qr"><img src="{{ $qr }}" style="width:70px; height:70px"></div>
+                @endif
+            </td>
+            <td style="width:36%">
+                <div class="totales">
+                    <table>
+                        @foreach ([
+                            'Descuento Global' => $t['descuento_global'],
+                            'Total valor venta gravado' => $t['gravado'],
+                            'Total valor venta inafecto' => $t['inafecto'],
+                            'Total valor venta exonerado' => $t['exonerado'],
+                            'Total valor venta gratuito' => $t['gratuito'],
+                            'Total valor venta exportación' => $t['exportacion'],
+                            'Descuento Global **' => $t['descuento_global'],
+                            'Total descuentos' => $t['descuentos'],
+                            'Sumatoria otros tributos' => $t['otros_tributos'],
+                            'Sumatoria otros cargos' => $t['otros_cargos'],
+                            'Sumatoria ISC' => $t['isc'],
+                            'Sumatoria IGV' => $t['igv'],
+                            'Sumatoria ICBPER' => $t['icbper'],
+                            'Monto total del anticipo' => $t['anticipos'],
+                            'Importe total' => $c['total'],
+                        ] as $etiqueta => $valor)
+                            <tr>
+                                <td class="t-etq">{{ $etiqueta }}</td>
+                                <td class="t-dos">:</td>
+                                <td class="t-val">{{ $m($valor) }}</td>
+                            </tr>
+                        @endforeach
+                    </table>
+                </div>
+            </td>
+        </tr>
+    </table>
 
-@if ($c['leyendas'])
-    <div class="pie">
-        @foreach ($c['leyendas'] as $leyenda)
-            <div>{{ $leyenda }}</div>
-        @endforeach
-    </div>
-@endif
-
-<div class="pie">Generado el {{ now()->format('d/m/Y H:i') }} · BYT SOLUTION</div>
+    <div class="leyenda">{{ $leyenda }}</div>
+</div>
 </body>
 </html>
