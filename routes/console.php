@@ -12,3 +12,6 @@ Artisan::command('inspire', function () {
 // En producción necesita el scheduler: php artisan schedule:work (o cron con schedule:run).
 Schedule::command('suscripciones:vencer')->hourly()->withoutOverlapping();
 Schedule::command('suscripciones:recordar')->dailyAt('09:00')->withoutOverlapping();
+
+// Facturación: reenvío de comprobantes pendientes o con error de envío.
+Schedule::command('facturacion:reintentar')->everyTenMinutes()->withoutOverlapping();

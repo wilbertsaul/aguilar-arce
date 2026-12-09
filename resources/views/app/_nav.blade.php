@@ -1,10 +1,11 @@
 @php
     $items = [
         ['ruta' => 'app.inicio', 'icono' => 'dashboard', 'texto' => 'Inicio'],
+        ['ruta' => 'app.ventas', 'icono' => 'receipt_long', 'texto' => 'Ventas', 'activa' => 'app.ventas*'],
         ['ruta' => 'app.empresas', 'icono' => 'apartment', 'texto' => 'Empresas', 'activa' => 'app.empresas*'],
         ['ruta' => 'app.plan', 'icono' => 'workspace_premium', 'texto' => 'Plan y pagos'],
     ];
-    $proximos = [['icono' => 'receipt_long', 'texto' => 'Ventas'], ['icono' => 'shopping_cart', 'texto' => 'Compras']];
+    $proximos = [['icono' => 'shopping_cart', 'texto' => 'Compras']];
 @endphp
 <nav class="bg-white rounded-2xl border border-byt-line p-3 space-y-1 text-sm">
     <p class="px-3 pt-1 pb-2 text-xs font-semibold text-byt-grey uppercase tracking-wide truncate">{{ $cuenta->nombre }}</p>

@@ -97,6 +97,16 @@ Diseño completo en `docs/diseno-facturacion.md`.
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Sistema de facturación: ventas (fase 4)
+
+- `/app/ventas` lista los comprobantes con su estado SUNAT y descarga PDF, XML y CDR; `/app/ventas/nueva` emite boletas y facturas (contado o crédito con cuotas). La nota de crédito se abre desde un comprobante aceptado.
+- Al emitir se consume 1 comprobante del plan y se reserva el correlativo en la misma transacción; si la validación falla no se gasta nada. Un rechazo de SUNAT no devuelve el cupo.
+- El envío va por la cola (`EnviarComprobante`). Sin respuesta de SUNAT o con error de clave SOL queda en `error` y se reintenta con el mismo número; `facturacion:reintentar` corre cada 10 minutos. Los rechazados no se reintentan.
+- **Producción necesita un worker de cola** (`php artisan queue:work`) además del scheduler; sin worker los comprobantes quedan en `pendiente` hasta el reintento programado.
+- XML firmado y CDR se guardan en `storage/app/private/facturacion/{empresa}/{ambiente}/{AAAA-MM}`. El PDF se genera desde el XML.
+- La primera emisión aceptada en beta marca la empresa como lista para pasar a producción.
+- Pendiente (fase 4b): catálogo de productos, resumen diario y comunicación de baja, envío por correo/WhatsApp.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

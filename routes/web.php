@@ -97,6 +97,11 @@ Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(functi
     Route::get('/plan', [AppCuentaController::class, 'plan'])->name('plan');
     Route::get('/empresas', [AppCuentaController::class, 'empresas'])->name('empresas');
     Route::get('/empresas/{empresa}', [AppCuentaController::class, 'empresa'])->whereNumber('empresa')->name('empresas.configurar');
+    Route::get('/ventas', [AppCuentaController::class, 'ventas'])->name('ventas');
+    Route::get('/ventas/nueva', [AppCuentaController::class, 'nuevaVenta'])->name('ventas.nueva');
+    Route::get('/ventas/{comprobante}/{tipo}', \App\Http\Controllers\VentaArchivoController::class)
+        ->whereNumber('comprobante')->whereIn('tipo', ['xml', 'cdr', 'pdf'])
+        ->middleware('throttle:60,1')->name('ventas.archivo');
 });
 
 // Webhook de Culqi (no requiere sesión)
