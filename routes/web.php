@@ -91,6 +91,14 @@ Route::middleware('auth')->group(function () {
         ->name('verification.send');
 });
 
+// Invitaciones al equipo de una cuenta (el token va en la URL; en la base solo su hash)
+Route::get('/invitacion/{token}', [\App\Http\Controllers\InvitacionController::class, 'ver'])
+    ->middleware('throttle:30,1')->name('invitacion.ver');
+Route::post('/invitacion/{token}/aceptar', [\App\Http\Controllers\InvitacionController::class, 'aceptar'])
+    ->middleware(['auth', 'throttle:10,1'])->name('invitacion.aceptar');
+Route::post('/invitacion/{token}/registro', [\App\Http\Controllers\InvitacionController::class, 'registrar'])
+    ->middleware(['guest', 'throttle:5,1'])->name('invitacion.registro');
+
 // Aplicación del cliente (Livewire)
 Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(function () {
     Route::get('/', [AppCuentaController::class, 'inicio'])->name('inicio');
@@ -101,6 +109,7 @@ Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(functi
     Route::get('/ventas/nueva', [AppCuentaController::class, 'nuevaVenta'])->name('ventas.nueva');
     Route::get('/clientes', [AppCuentaController::class, 'clientes'])->name('clientes');
     Route::get('/productos', [AppCuentaController::class, 'productos'])->name('productos');
+    Route::get('/equipo', [AppCuentaController::class, 'equipo'])->name('equipo');
     Route::get('/ventas/{comprobante}/{tipo}', \App\Http\Controllers\VentaArchivoController::class)
         ->whereNumber('comprobante')->whereIn('tipo', ['xml', 'cdr', 'pdf'])
         ->middleware('throttle:60,1')->name('ventas.archivo');

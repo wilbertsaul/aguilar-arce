@@ -5,6 +5,7 @@
         ['ruta' => 'app.clientes', 'icono' => 'group', 'texto' => 'Clientes'],
         ['ruta' => 'app.productos', 'icono' => 'inventory_2', 'texto' => 'Productos'],
         ['ruta' => 'app.empresas', 'icono' => 'apartment', 'texto' => 'Empresas', 'activa' => 'app.empresas*'],
+        ['ruta' => 'app.equipo', 'icono' => 'manage_accounts', 'texto' => 'Equipo'],
         ['ruta' => 'app.plan', 'icono' => 'workspace_premium', 'texto' => 'Plan y pagos'],
     ];
     $proximos = [['icono' => 'shopping_cart', 'texto' => 'Compras']];
