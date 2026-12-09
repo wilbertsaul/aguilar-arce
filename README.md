@@ -50,7 +50,7 @@ Usan `Http::fake()`: nunca llaman a SUNAT ni a json.pe reales.
 ### Usuario de prueba (solo local)
 
 Cuenta **sin límites** para probar el portal sin gastar créditos de cliente. Define en tu `.env` local
-`USUARIO_PRUEBA_EMAIL` y `USUARIO_PRUEBA_PASSWORD` (mínimo 12 caracteres) y ejecuta:
+`USUARIO_PRUEBA_EMAIL` y `USUARIO_PRUEBA_PASSWORD` (mínimo 8 caracteres) y ejecuta:
 
 ```
 php artisan db:seed --class=UsuarioPruebaSeeder

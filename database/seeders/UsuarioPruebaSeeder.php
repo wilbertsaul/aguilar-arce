@@ -27,8 +27,8 @@ class UsuarioPruebaSeeder extends Seeder
         $email = env('USUARIO_PRUEBA_EMAIL');
         $password = env('USUARIO_PRUEBA_PASSWORD');
 
-        if (! $email || ! $password || strlen($password) < 12) {
-            throw new RuntimeException('Define USUARIO_PRUEBA_EMAIL y USUARIO_PRUEBA_PASSWORD (mínimo 12 caracteres) en el .env local.');
+        if (! $email || ! $password || strlen($password) < 8) {
+            throw new RuntimeException('Define USUARIO_PRUEBA_EMAIL y USUARIO_PRUEBA_PASSWORD (mínimo 8 caracteres) en el .env local.');
         }
 
         $user = User::updateOrCreate(
