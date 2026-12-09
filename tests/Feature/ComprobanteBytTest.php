@@ -44,7 +44,7 @@ class ComprobanteBytTest extends TestCase
 
         // Cuenta de BYT SOLUTION: un cliente más del sistema, con su empresa lista para emitir (beta).
         $cuentaByt = $this->cuenta('facturacion@byt.test', '6', '20000000036', 'BYT SOLUTION SAC');
-        app(SuscripcionService::class)->activar($cuentaByt->owner_user_id, $this->plan->id, null, $cuentaByt->id);
+        app(AdminCuentaService::class)->marcarInterna($cuentaByt, $this->admin);
         $this->byt = app(EmpresaService::class)->crear($cuentaByt, ['ruc' => '20000000044', 'razon_social' => 'Emisora Prueba SAC']);
         $this->byt->update(['direccion' => 'AV. DEMO 123', 'ubigeo' => '080101', 'departamento' => 'CUSCO', 'provincia' => 'CUSCO',
             'distrito' => 'CUSCO', 'sol_usuario' => 'MODDATOS', 'sol_clave' => 'moddatos']);
@@ -137,8 +137,8 @@ class ComprobanteBytTest extends TestCase
     {
         $this->activar();
         $cliente = $this->cuenta('falla@x.test', '1', '44556677', 'JUAN');
-        // La emisora se queda sin cupo de comprobantes.
-        \App\Models\SuscripcionCupo::where('recurso', 'comprobantes')->update(['incluido' => 0]);
+        // Datos de facturación inválidos: la emisión falla (validación) después de cobrar.
+        $cliente->update(['fact_nombre' => '', 'nombre' => '']);
 
         $pedido = $this->pagar($cliente);
 
@@ -146,7 +146,7 @@ class ComprobanteBytTest extends TestCase
         $this->assertSame('error', $pedido->comprobante_estado);
         $this->assertStringContainsString('Comprobante BYT:', $pedido->notas);
 
-        \App\Models\SuscripcionCupo::where('recurso', 'comprobantes')->update(['incluido' => 800]);
+        $cliente->update(['fact_nombre' => 'JUAN']);
         $this->artisan('byt:comprobantes')->assertSuccessful();
         $this->assertSame('emitido', $pedido->fresh()->comprobante_estado);
     }
@@ -170,6 +170,35 @@ class ComprobanteBytTest extends TestCase
 
         $this->expectExceptionMessage('serie de factura');
         $this->activar();
+    }
+
+    public function test_la_cuenta_interna_no_tiene_plan_ni_cuenta_en_metricas(): void
+    {
+        $cuenta = $this->byt->cuenta->fresh();
+
+        $this->assertTrue($cuenta->interna);
+        $this->assertSame('activa', $cuenta->estado);
+        $this->assertTrue($cuenta->suscripcionVigente()->plan->esInterno());
+        $this->assertGreaterThan(100000, app(\App\Services\CupoService::class)->disponible($cuenta, 'comprobantes'));
+        $this->assertSame(0, app(\App\Services\Creditos\CapacidadJsonpe::class)->comprometido());
+
+        $this->expectExceptionMessage('no lleva planes');
+        app(AdminCuentaService::class)->activarPlan($cuenta, $this->plan, 129, 'x', $this->admin);
+    }
+
+    public function test_solo_una_cuenta_interna(): void
+    {
+        $this->expectExceptionMessage('Ya hay una cuenta interna');
+        app(AdminCuentaService::class)->marcarInterna($this->cuenta('otra@byt.test', '1', '44556677', 'OTRA'), $this->admin);
+    }
+
+    public function test_la_emisora_debe_ser_de_la_cuenta_interna(): void
+    {
+        $cliente = $this->cuenta('cli@x.test', '6', '20000000052', 'CLIENTE SAC');
+        app(SuscripcionService::class)->activar($cliente->owner_user_id, $this->plan->id, null, $cliente->id);
+        $empresa = app(EmpresaService::class)->crear($cliente, ['ruc' => '20000000061', 'razon_social' => 'Ajena SAC']);
+
+        $this->assertStringContainsString('cuenta interna', app(ComprobanteByt::class)->motivoNoLista($empresa));
     }
 
     public function test_pagina_del_admin(): void

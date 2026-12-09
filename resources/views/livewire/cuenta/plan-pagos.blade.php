@@ -1,4 +1,10 @@
 <div class="space-y-6">
+    @if ($cuenta->interna)
+        <div class="bg-white rounded-2xl border border-byt-line p-6">
+            <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Plan y pagos</h1>
+            <p class="text-sm text-byt-grey mt-1">Esta es la cuenta interna de BYT SOLUTION: no lleva plan, no vence y no tiene límites.</p>
+        </div>
+    @else
     <div class="bg-white rounded-2xl border border-byt-line p-6">
         <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
             <div>
@@ -93,4 +99,5 @@
             </div>
         @endif
     </div>
+    @endif
 </div>

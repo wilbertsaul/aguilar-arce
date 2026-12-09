@@ -26,6 +26,11 @@ class Plan extends Model
 
     public const DIAS_PRUEBA = 15;
 
+    /** Plan interno de la cuenta de BYT SOLUTION: no se vende, no vence y sin límites prácticos. */
+    public const SLUG_INTERNO = 'byt-interno';
+
+    public const PERIODICIDAD_INTERNA = 'interno';
+
     protected $casts = [
         'beneficios' => 'array',
         'destacado' => 'boolean',
@@ -64,6 +69,21 @@ class Plan extends Model
             'compras' => (int) $this->cupo_compras,
             default => 0,
         };
+    }
+
+    public function esInterno(): bool
+    {
+        return $this->slug === self::SLUG_INTERNO;
+    }
+
+    public static function interno(): self
+    {
+        return self::firstOrCreate(['slug' => self::SLUG_INTERNO], [
+            'nombre' => 'Interno BYT SOLUTION', 'tipo' => self::TIPO_FACTURACION, 'periodicidad' => self::PERIODICIDAD_INTERNA,
+            'consultas' => 0, 'precio' => 0, 'activo' => false, 'destacado' => false, 'orden' => 999,
+            'max_empresas' => 5, 'max_usuarios' => 10, 'cupo_comprobantes' => 1000000, 'cupo_consultas_doc' => 100000,
+            'cupo_compras' => 100000, 'permite_lote' => true, 'permite_whatsapp' => true, 'soporte' => 'Interno',
+        ]);
     }
 
     public function esPrueba(): bool

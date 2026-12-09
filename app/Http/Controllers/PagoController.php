@@ -53,6 +53,9 @@ class PagoController extends Controller
         if ($plan->esFacturacion()) {
             $cuenta = $user->cuenta();
 
+            if ($cuenta?->interna) {
+                return response()->json(['ok' => false, 'mensaje' => 'La cuenta interna de BYT SOLUTION no lleva planes.'], 422);
+            }
             if (! $cuenta || $user->rolEnCuenta() !== 'dueno') {
                 return response()->json(['ok' => false, 'mensaje' => 'Solo el dueño de la cuenta puede pagar el plan.'], 403);
             }

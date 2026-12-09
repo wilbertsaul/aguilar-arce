@@ -19,10 +19,10 @@ class Cuenta extends Model
 
     protected $fillable = [
         'owner_user_id', 'nombre', 'fact_tipo_doc', 'fact_num_doc', 'fact_nombre',
-        'fact_direccion', 'estado', 'prueba_solicitada',
+        'fact_direccion', 'estado', 'interna', 'prueba_solicitada',
     ];
 
-    protected $casts = ['prueba_solicitada' => 'boolean'];
+    protected $casts = ['prueba_solicitada' => 'boolean', 'interna' => 'boolean'];
 
     public function owner(): BelongsTo
     {

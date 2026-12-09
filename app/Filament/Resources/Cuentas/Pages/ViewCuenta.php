@@ -24,7 +24,7 @@ class ViewCuenta extends ViewRecord
             Action::make('activarPlan')
                 ->label('Activar plan')
                 ->icon('heroicon-o-check-badge')
-                ->visible(fn (Cuenta $record) => ! $record->estaSuspendida())
+                ->visible(fn (Cuenta $record) => ! $record->estaSuspendida() && ! $record->interna)
                 ->modalDescription('Para pagos fuera de Culqi (transferencia), cortesías o correcciones. Si la cuenta tiene un plan vigente, se renueva o se cambia como en un pago normal.')
                 ->schema([
                     Select::make('plan_id')->label('Plan')->required()
@@ -40,6 +40,22 @@ class ViewCuenta extends ViewRecord
                     try {
                         app(AdminCuentaService::class)->activarPlan($record, Plan::findOrFail($data['plan_id']), (float) $data['monto'], $data['notas'], auth()->user());
                         Notification::make()->success()->title('Plan activado')->send();
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->danger()->title($e->getMessage())->send();
+                    }
+                }),
+            Action::make('marcarInterna')
+                ->label('Es la cuenta de BYT SOLUTION')
+                ->icon('heroicon-o-building-library')
+                ->color('gray')
+                ->visible(fn (Cuenta $record) => ! $record->interna && ! Cuenta::where('interna', true)->exists())
+                ->requiresConfirmation()
+                ->modalHeading('Marcar como cuenta interna de BYT SOLUTION')
+                ->modalDescription('Para la cuenta con la que BYT SOLUTION emite sus propios comprobantes (por ejemplo, los del cobro de planes). Queda activa sin plan, sin vencimiento ni límites, y no cuenta como cliente en las métricas. Solo puede haber una.')
+                ->action(function (Cuenta $record) {
+                    try {
+                        app(AdminCuentaService::class)->marcarInterna($record, auth()->user());
+                        Notification::make()->success()->title('Ahora es la cuenta interna de BYT SOLUTION')->send();
                     } catch (\RuntimeException $e) {
                         Notification::make()->danger()->title($e->getMessage())->send();
                     }

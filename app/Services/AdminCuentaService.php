@@ -44,6 +44,10 @@ class AdminCuentaService
             throw new RuntimeException('Reactiva la cuenta antes de activarle un plan.');
         }
 
+        if ($cuenta->interna || $plan->esInterno()) {
+            throw new RuntimeException('La cuenta interna de BYT SOLUTION no lleva planes.');
+        }
+
         if ($monto < 0) {
             throw new RuntimeException('El monto no puede ser negativo.');
         }
@@ -81,6 +85,34 @@ class AdminCuentaService
         }
 
         return $suscripcion;
+    }
+
+    /**
+     * Marca la cuenta como la cuenta interna de BYT SOLUTION (solo una): queda
+     * activa, sin vencimiento ni límites, y fuera de las métricas de clientes.
+     */
+    public function marcarInterna(Cuenta $cuenta, User $admin): void
+    {
+        if (Cuenta::where('interna', true)->whereKeyNot($cuenta->id)->exists()) {
+            throw new RuntimeException('Ya hay una cuenta interna de BYT SOLUTION.');
+        }
+
+        DB::transaction(function () use ($cuenta) {
+            $plan = Plan::interno();
+
+            Suscripcion::where('cuenta_id', $cuenta->id)->where('estado', 'activa')->update(['estado' => 'vencida']);
+            $suscripcion = Suscripcion::create([
+                'user_id' => $cuenta->owner_user_id, 'cuenta_id' => $cuenta->id, 'plan_id' => $plan->id,
+                'periodo' => Plan::PERIODICIDAD_INTERNA, 'consultas_incluidas' => 0, 'consultas_usadas' => 0,
+                'inicia_at' => now(), 'expira_at' => now()->setDate(2099, 12, 31), 'estado' => 'activa',
+                'notas' => 'Cuenta interna de BYT SOLUTION',
+            ]);
+            app(CupoService::class)->sincronizarMes($suscripcion);
+
+            $cuenta->update(['interna' => true, 'estado' => 'activa']);
+        });
+
+        $this->registrar('marcó como interna de BYT', $cuenta, $admin);
     }
 
     private function registrar(string $accion, Cuenta $cuenta, User $admin, array $extra = []): void

@@ -51,10 +51,10 @@ class ComprobanteBytPage extends Page implements HasForms
         return $form
             ->schema([
                 Section::make('Configuración')
-                    ->description('BYT SOLUTION factura con este mismo sistema: crea una cuenta para BYT, configura su empresa (certificado, SOL, series) desde la aplicación como cualquier cliente y actívale un plan desde Cuentas. Luego elígela aquí.')
+                    ->description('BYT SOLUTION factura con este mismo sistema. Se configura una sola vez: 1) registra una cuenta para BYT en /registro; 2) en Cuentas, ábrela y usa «Es la cuenta de BYT SOLUTION» (queda sin plan ni límites); 3) configura su empresa en la aplicación (certificado, SOL, series); 4) elígela aquí y activa.')
                     ->schema([
                         Select::make('empresa_id')->label('Empresa emisora')
-                            ->options(fn () => Empresa::with('cuenta:id,nombre')->orderBy('razon_social')->get()
+                            ->options(fn () => Empresa::whereHas('cuenta', fn ($q) => $q->where('interna', true))->with('cuenta:id,nombre')->orderBy('razon_social')->get()
                                 ->mapWithKeys(fn (Empresa $e) => [$e->id => "{$e->razon_social} · {$e->ruc} · {$e->ambiente()} · cuenta {$e->cuenta?->nombre}"]))
                             ->searchable()
                             ->placeholder('Sin elegir'),

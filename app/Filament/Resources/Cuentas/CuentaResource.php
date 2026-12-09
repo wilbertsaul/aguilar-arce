@@ -73,8 +73,8 @@ class CuentaResource extends Resource
                 TextEntry::make('nombre')->label('Nombre'),
                 TextEntry::make('owner.email')->label('Dueño'),
                 TextEntry::make('estado')->label('Estado')->badge()
-                    ->formatStateUsing(fn ($state) => self::ESTADOS[$state] ?? $state)
-                    ->color(fn ($state) => self::colorEstado($state)),
+                    ->formatStateUsing(fn ($state, Cuenta $record) => $record->interna ? 'Interna de BYT SOLUTION' : (self::ESTADOS[$state] ?? $state))
+                    ->color(fn ($state, Cuenta $record) => $record->interna ? 'info' : self::colorEstado($state)),
                 TextEntry::make('plan')->label('Plan vigente')
                     ->state(fn (Cuenta $r) => $r->suscripcionVigente()?->plan?->nombre ?? 'Sin plan vigente'),
                 TextEntry::make('vence')->label('Vence')
@@ -107,8 +107,8 @@ class CuentaResource extends Resource
                 TextColumn::make('nombre')->label('Cuenta')->searchable()->sortable(),
                 TextColumn::make('owner.email')->label('Dueño')->searchable(),
                 TextColumn::make('estado')->label('Estado')->badge()
-                    ->formatStateUsing(fn ($state) => self::ESTADOS[$state] ?? $state)
-                    ->color(fn ($state) => self::colorEstado($state)),
+                    ->formatStateUsing(fn ($state, Cuenta $record) => $record->interna ? 'Interna BYT' : (self::ESTADOS[$state] ?? $state))
+                    ->color(fn ($state, Cuenta $record) => $record->interna ? 'info' : self::colorEstado($state)),
                 TextColumn::make('plan')->label('Plan')
                     ->state(fn (Cuenta $r) => $r->suscripcionVigente()?->plan?->nombre ?? '—'),
                 TextColumn::make('vence')->label('Vence')

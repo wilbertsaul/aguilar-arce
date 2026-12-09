@@ -31,6 +31,7 @@ class CapacidadJsonpe
             ->where('suscripciones.estado', 'activa')
             ->where('suscripciones.expira_at', '>', now())
             ->where('cuentas.estado', '!=', 'suspendida')
+            ->where('cuentas.interna', false)
             ->selectRaw('COALESCE(SUM(planes.cupo_compras * ? + planes.cupo_consultas_doc), 0) as total', [$costoXml])
             ->value('total');
     }

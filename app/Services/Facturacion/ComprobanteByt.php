@@ -62,6 +62,10 @@ class ComprobanteByt
             return 'Elige la empresa emisora de BYT SOLUTION.';
         }
 
+        if (! $empresa->cuenta?->interna) {
+            return 'La empresa emisora debe pertenecer a la cuenta interna de BYT SOLUTION (márcala en Cuentas).';
+        }
+
         if (! $empresa->listaParaEmitir()) {
             return 'La empresa emisora aún no está lista para emitir (certificado, SOL o domicilio).';
         }
@@ -72,12 +76,8 @@ class ComprobanteByt
             }
         }
 
-        if (! $empresa->cuenta?->suscripcionVigente() || $empresa->cuenta->estaSuspendida()) {
-            return 'La cuenta de la empresa emisora necesita un plan vigente (actívale uno desde Cuentas).';
-        }
-
-        if ($empresa->produccion && $empresa->cuenta->enPrueba()) {
-            return 'La cuenta de la empresa emisora está en prueba gratuita: actívale un plan de pago.';
+        if ($empresa->cuenta->estaSuspendida()) {
+            return 'La cuenta interna de BYT SOLUTION está suspendida.';
         }
 
         return null;

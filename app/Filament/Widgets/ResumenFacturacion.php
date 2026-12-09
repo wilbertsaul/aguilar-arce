@@ -20,10 +20,10 @@ class ResumenFacturacion extends StatsOverviewWidget
     {
         $conPlan = fn ($q) => $q->where('estado', 'activa')->where('expira_at', '>', now());
 
-        $pagando = Cuenta::where('estado', 'activa')
+        $pagando = Cuenta::where('estado', 'activa')->where('interna', false)
             ->whereHas('suscripciones', fn ($q) => $conPlan($q)->whereHas('plan', fn ($p) => $p->where('periodicidad', '!=', Plan::PERIODICIDAD_PRUEBA)))
             ->count();
-        $enPrueba = Cuenta::where('estado', 'activa')
+        $enPrueba = Cuenta::where('estado', 'activa')->where('interna', false)
             ->whereHas('suscripciones', fn ($q) => $conPlan($q)->whereHas('plan', fn ($p) => $p->where('periodicidad', Plan::PERIODICIDAD_PRUEBA)))
             ->count();
         $pendientes = Cuenta::where('estado', 'pendiente_pago')->count();
