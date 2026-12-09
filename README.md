@@ -58,6 +58,19 @@ php artisan db:seed --class=UsuarioPruebaSeeder
 
 El seeder se niega a correr con `APP_ENV=production` y no está en `DatabaseSeeder`.
 
+## Sistema de facturación: empresas (fase 3)
+
+- `/app/empresas`: alta por RUC (dígito verificador; la consulta al padrón usa 1 consulta DNI/RUC del
+  plan, gratis si ya está en caché) y configuración por secciones: datos y domicilio, certificado
+  (.pfx/.p12/PEM; la contraseña solo abre el archivo y no se guarda), clave SOL principal y secundaria,
+  API SUNAT (opcional, para Compras), series y revisión.
+- Claves SOL y API cifradas con `APP_KEY`; el certificado se guarda como PEM en `storage/app/private/certificados`.
+  **No cambies `APP_KEY` en producción** o las claves guardadas dejan de poder leerse.
+- Para probar en beta sin datos reales: botones "Usar certificado de prueba" (autofirmado) y
+  "Usar usuario de pruebas de SUNAT" (MODDATOS). Ninguno de los dos se acepta en producción.
+- Pasar a producción exige certificado y SOL reales y un comprobante aceptado en beta (fase 4).
+- `config/openssl.cnf` es la configuración mínima con la que PHP genera el certificado de prueba.
+
 ## Sistema de facturación: cuentas, planes y pagos (fase 2)
 
 Diseño completo en `docs/diseno-facturacion.md`.

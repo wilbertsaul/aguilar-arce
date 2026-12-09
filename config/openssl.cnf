@@ -1,0 +1,11 @@
+# Configuración mínima de OpenSSL para generar el certificado de prueba (beta)
+# cuando PHP no encuentra un openssl.cnf del sistema (p. ej. en Windows).
+[ req ]
+distinguished_name = req_dn
+string_mask = utf8only
+
+[ req_dn ]
+
+[ v3_req ]
+basicConstraints = CA:FALSE
+keyUsage = digitalSignature, nonRepudiation

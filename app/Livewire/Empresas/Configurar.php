@@ -1,0 +1,353 @@
+<?php
+
+namespace App\Livewire\Empresas;
+
+use App\Livewire\Empresas\Concerns\ResuelveCuenta;
+use App\Models\Empresa;
+use App\Models\Serie;
+use App\Services\Facturacion\CertificadoService;
+use App\Services\Facturacion\EmpresaService;
+use App\Services\Facturacion\PruebaConexion;
+use App\Services\Facturacion\SerieService;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+use RuntimeException;
+
+/**
+ * Asistente de configuración de una empresa. Las claves guardadas nunca se
+ * envían al navegador: los campos de clave vienen vacíos y, si se dejan así,
+ * se conserva la clave actual.
+ */
+class Configurar extends Component
+{
+    use ResuelveCuenta;
+    use WithFileUploads;
+
+    public const SECCIONES = [
+        'datos' => 'Datos y domicilio',
+        'certificado' => 'Certificado digital',
+        'sol' => 'Clave SOL',
+        'api' => 'API SUNAT',
+        'series' => 'Series',
+        'revision' => 'Revisión',
+    ];
+
+    #[Locked]
+    public int $empresaId;
+
+    public string $seccion = 'datos';
+
+    public ?string $ok = null;
+
+    public ?string $error = null;
+
+    // Datos y domicilio
+    public string $razon_social = '';
+    public string $nombre_comercial = '';
+    public string $direccion = '';
+    public string $ubigeo = '';
+    public string $departamento = '';
+    public string $provincia = '';
+    public string $distrito = '';
+    public string $urbanizacion = '';
+    public string $cod_establecimiento = '0000';
+    public string $email = '';
+    public string $telefono = '';
+
+    // Certificado
+    public $archivo = null;
+    public string $certificado_clave = '';
+
+    // SOL
+    public string $sol_usuario = '';
+    public string $sol_clave = '';
+    public string $sol2_usuario = '';
+    public string $sol2_clave = '';
+
+    // API SUNAT
+    public string $api_client_id = '';
+    public string $api_client_secret = '';
+
+    /** @var array<int, array{serie: string, siguiente: int|string, activa: bool}> */
+    public array $series = [];
+
+    public ?array $revision = null;
+
+    public function mount(Empresa $empresa): void
+    {
+        $empresa = $this->empresaDeLaCuenta($empresa->id);
+        $this->empresaId = $empresa->id;
+        $this->cargar($empresa);
+
+        if (in_array(request()->query('seccion'), array_keys(self::SECCIONES), true)) {
+            $this->seccion = request()->query('seccion');
+        }
+    }
+
+    private function empresa(): Empresa
+    {
+        return $this->empresaDeLaCuenta($this->empresaId);
+    }
+
+    private function cargar(Empresa $e): void
+    {
+        foreach (['razon_social', 'nombre_comercial', 'direccion', 'ubigeo', 'departamento', 'provincia', 'distrito',
+            'urbanizacion', 'email', 'telefono', 'sol_usuario', 'sol2_usuario'] as $campo) {
+            $this->{$campo} = (string) $e->{$campo};
+        }
+        $this->cod_establecimiento = $e->codigoEstablecimiento();
+        $this->reset(['sol_clave', 'sol2_clave', 'api_client_id', 'api_client_secret', 'certificado_clave', 'archivo']);
+
+        $this->series = $e->series()->orderBy('ambiente')->orderBy('tipo_doc')->get()
+            ->mapWithKeys(fn (Serie $s) => [$s->id => ['serie' => $s->serie, 'siguiente' => $s->siguiente, 'activa' => $s->activa]])
+            ->all();
+    }
+
+    public function ir(string $seccion): void
+    {
+        if (array_key_exists($seccion, self::SECCIONES)) {
+            $this->seccion = $seccion;
+            $this->reset(['ok', 'error']);
+            $this->resetValidation();
+        }
+    }
+
+    private function listo(string $mensaje): void
+    {
+        $this->ok = $mensaje;
+        $this->error = null;
+        $this->cargar($this->empresa());
+    }
+
+    public function guardarDatos(): void
+    {
+        $this->exigirDueno();
+        $this->resetValidation();
+        $this->cod_establecimiento = str_pad(preg_replace('/\D/', '', $this->cod_establecimiento) ?: '0', 4, '0', STR_PAD_LEFT);
+
+        $v = $this->validate([
+            'razon_social' => ['required', 'string', 'max:200'],
+            'nombre_comercial' => ['nullable', 'string', 'max:150'],
+            'direccion' => ['required', 'string', 'max:250'],
+            'ubigeo' => ['required', 'digits:6'],
+            'departamento' => ['required', 'string', 'max:60'],
+            'provincia' => ['required', 'string', 'max:60'],
+            'distrito' => ['required', 'string', 'max:60'],
+            'urbanizacion' => ['nullable', 'string', 'max:100'],
+            'cod_establecimiento' => ['required', 'digits:4'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'telefono' => ['nullable', 'string', 'max:30'],
+        ], ['ubigeo.digits' => 'El ubigeo tiene 6 dígitos (figura en tu ficha RUC).']);
+
+        $v['razon_social'] = mb_strtoupper(trim($v['razon_social']));
+        foreach (['departamento', 'provincia', 'distrito', 'direccion', 'urbanizacion'] as $c) {
+            $v[$c] = filled($v[$c] ?? null) ? mb_strtoupper(trim($v[$c])) : null;
+        }
+
+        $this->empresa()->update($v);
+        $this->listo('Datos guardados.');
+    }
+
+    public function subirCertificado(CertificadoService $certificados): void
+    {
+        $this->exigirDueno();
+        $this->resetValidation();
+        $this->validate([
+            'archivo' => ['required', 'file', 'max:200'],
+            'certificado_clave' => ['nullable', 'string', 'max:200'],
+        ], ['archivo.required' => 'Elige el archivo .pfx o .p12 de tu certificado.']);
+
+        $ext = strtolower($this->archivo->getClientOriginalExtension());
+        if (! in_array($ext, CertificadoService::EXTENSIONES, true)) {
+            $this->addError('archivo', 'Sube un archivo .pfx, .p12 o .pem.');
+
+            return;
+        }
+
+        $empresa = $this->empresa();
+
+        try {
+            $datos = $certificados->guardar($empresa, (string) $this->archivo->get(), $this->certificado_clave);
+        } catch (RuntimeException $e) {
+            $this->error = $e->getMessage();
+            $this->ok = null;
+
+            return;
+        } finally {
+            $this->archivo?->delete();
+        }
+
+        // La clave del .pfx no se guarda: el PEM normalizado ya no la necesita.
+        $empresa->update($datos + ['certificado_clave' => null]);
+        $this->listo('Certificado guardado: '.$datos['certificado_titular'].'.');
+    }
+
+    public function generarCertificadoPrueba(CertificadoService $certificados): void
+    {
+        $this->exigirDueno();
+        $empresa = $this->empresa();
+
+        try {
+            $empresa->update($certificados->generarPrueba($empresa) + ['certificado_clave' => null]);
+        } catch (RuntimeException $e) {
+            $this->error = $e->getMessage();
+
+            return;
+        }
+
+        $this->listo('Se generó un certificado de prueba. Solo sirve para emitir en beta.');
+    }
+
+    public function usarSolDePrueba(): void
+    {
+        $this->exigirDueno();
+        $empresa = $this->empresa();
+
+        if ($empresa->produccion) {
+            $this->error = 'El usuario de prueba solo funciona en beta.';
+
+            return;
+        }
+
+        // Credenciales públicas de SUNAT para el ambiente beta (homologación).
+        $empresa->update(['sol_usuario' => 'MODDATOS', 'sol_clave' => 'moddatos']);
+        $this->listo('Se configuró el usuario SOL de pruebas de SUNAT (MODDATOS). Solo sirve en beta.');
+    }
+
+    public function guardarSol(): void
+    {
+        $this->exigirDueno();
+        $this->resetValidation();
+        $empresa = $this->empresa();
+
+        $this->sol_usuario = strtoupper(trim($this->sol_usuario));
+        $this->sol2_usuario = strtoupper(trim($this->sol2_usuario));
+
+        $this->validate([
+            'sol_usuario' => ['required', 'alpha_num', 'max:30'],
+            'sol_clave' => [Rule::requiredIf(! $empresa->tieneSol() || $this->sol_usuario !== $empresa->sol_usuario), 'nullable', 'string', 'max:100'],
+            'sol2_usuario' => ['nullable', 'alpha_num', 'max:30', 'different:sol_usuario'],
+            'sol2_clave' => [Rule::requiredIf(filled($this->sol2_usuario) && (! $empresa->tieneSolSecundario() || $this->sol2_usuario !== $empresa->sol2_usuario)), 'nullable', 'string', 'max:100'],
+        ], [
+            'sol_clave.required' => 'Ingresa la clave SOL.',
+            'sol2_clave.required' => 'Ingresa la clave del usuario secundario.',
+            'sol2_usuario.different' => 'El usuario secundario debe ser distinto del principal.',
+        ]);
+
+        $cambios = ['sol_usuario' => $this->sol_usuario, 'sol2_usuario' => $this->sol2_usuario ?: null];
+        if (filled($this->sol_clave)) {
+            $cambios['sol_clave'] = $this->sol_clave;
+        }
+        if (blank($this->sol2_usuario)) {
+            $cambios['sol2_clave'] = null;
+        } elseif (filled($this->sol2_clave)) {
+            $cambios['sol2_clave'] = $this->sol2_clave;
+        }
+
+        $empresa->update($cambios);
+        $this->listo('Clave SOL guardada.');
+    }
+
+    public function guardarApi(): void
+    {
+        $this->exigirDueno();
+        $this->resetValidation();
+        $this->validate([
+            'api_client_id' => ['required', 'string', 'max:100'],
+            'api_client_secret' => ['required', 'string', 'max:200'],
+        ]);
+
+        $this->empresa()->update(['api_client_id' => trim($this->api_client_id), 'api_client_secret' => trim($this->api_client_secret)]);
+        $this->listo('Credenciales de la API SUNAT guardadas.');
+    }
+
+    public function borrarApi(): void
+    {
+        $this->exigirDueno();
+        $this->empresa()->update(['api_client_id' => null, 'api_client_secret' => null]);
+        $this->listo('Credenciales de la API SUNAT eliminadas.');
+    }
+
+    public function guardarSeries(): void
+    {
+        $this->exigirDueno();
+        $this->resetValidation();
+        $empresa = $this->empresa();
+        $filas = $empresa->series()->get()->keyBy('id');
+        $errores = [];
+        $usadas = [];
+
+        foreach ($this->series as $id => $s) {
+            $fila = $filas->get((int) $id);
+            if (! $fila) {
+                continue;
+            }
+
+            $codigo = strtoupper(trim((string) ($s['serie'] ?? '')));
+            $siguiente = filter_var($s['siguiente'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 99999999]]);
+
+            if ($msg = SerieService::validar($fila->tipo_doc, $codigo)) {
+                $errores["series.{$id}.serie"] = $msg;
+            } elseif (isset($usadas[$codigo])) {
+                $errores["series.{$id}.serie"] = "La serie {$codigo} está repetida.";
+            }
+            if ($siguiente === false) {
+                $errores["series.{$id}.siguiente"] = 'El siguiente número debe ser 1 o mayor.';
+            }
+            $usadas[$codigo] = true;
+        }
+
+        if ($errores) {
+            foreach ($errores as $k => $m) {
+                $this->addError($k, $m);
+            }
+
+            return;
+        }
+
+        foreach ($this->series as $id => $s) {
+            $filas->get((int) $id)?->update([
+                'serie' => strtoupper(trim($s['serie'])),
+                'siguiente' => (int) $s['siguiente'],
+                'activa' => (bool) ($s['activa'] ?? false),
+            ]);
+        }
+
+        $this->listo('Series guardadas.');
+    }
+
+    public function revisar(PruebaConexion $prueba): void
+    {
+        $this->revision = $prueba->ejecutar($this->empresa());
+    }
+
+    public function pasarAProduccion(EmpresaService $servicio): void
+    {
+        $this->exigirDueno();
+
+        try {
+            $servicio->pasarAProduccion($this->empresa());
+        } catch (RuntimeException $e) {
+            $this->error = $e->getMessage();
+
+            return;
+        }
+
+        $this->revision = null;
+        $this->listo('La empresa ahora emite en PRODUCCIÓN. Los comprobantes tienen validez tributaria.');
+    }
+
+    public function render()
+    {
+        $empresa = $this->empresa();
+
+        return view('livewire.empresas.configurar', [
+            'empresa' => $empresa,
+            'pasos' => $empresa->pasos(),
+            'esDueno' => $this->esDueno(),
+            'filasSeries' => $empresa->series()->orderBy('ambiente')->orderBy('tipo_doc')->get(),
+        ]);
+    }
+}

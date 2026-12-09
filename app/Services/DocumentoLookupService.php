@@ -59,14 +59,15 @@ class DocumentoLookupService
         return $registro;
     }
 
-    public function consultarApi(string $tipo, string $documento): array
+    // $funcion: presupuesto json.pe que paga la consulta (facturador publico o sistema de facturacion).
+    public function consultarApi(string $tipo, string $documento, string $funcion = 'facturador'): array
     {
         if (! $this->isConfigured()) {
             return ['ok' => false, 'motivo' => 'no_configurado'];
         }
 
         // Presupuesto json.pe para facturador.
-        if (! $this->ledger->tienePresupuesto('facturador', 1)) {
+        if (! $this->ledger->tienePresupuesto($funcion, 1)) {
             Log::warning('Consulta '.$tipo.': presupuesto json.pe agotado para facturador.');
             return ['ok' => false, 'motivo' => 'limite_proveedor'];
         }
@@ -95,7 +96,7 @@ class DocumentoLookupService
         }
 
         if ($response->status() === 404) {
-            $this->ledger->registrar('facturador', 1, null, $tipo.':'.$documento, ['resultado' => 'no_encontrado']);
+            $this->ledger->registrar($funcion, 1, null, $tipo.':'.$documento, ['resultado' => 'no_encontrado']);
             return ['ok' => false, 'motivo' => 'no_encontrado'];
         }
 
@@ -107,11 +108,11 @@ class DocumentoLookupService
         $body = $response->json();
 
         if (! is_array($body) || empty($body['success']) || empty($body['data']) || ! is_array($body['data'])) {
-            $this->ledger->registrar('facturador', 1, null, $tipo.':'.$documento, ['resultado' => 'no_encontrado']);
+            $this->ledger->registrar($funcion, 1, null, $tipo.':'.$documento, ['resultado' => 'no_encontrado']);
             return ['ok' => false, 'motivo' => 'no_encontrado'];
         }
 
-        $this->ledger->registrar('facturador', 1, null, $tipo.':'.$documento, ['resultado' => 'ok']);
+        $this->ledger->registrar($funcion, 1, null, $tipo.':'.$documento, ['resultado' => 'ok']);
 
         return $tipo === 'DNI'
             ? $this->normalizarDni($body['data'])

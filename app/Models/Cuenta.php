@@ -37,6 +37,11 @@ class Cuenta extends Model
         return $this->hasMany(Suscripcion::class);
     }
 
+    public function empresas(): HasMany
+    {
+        return $this->hasMany(Empresa::class);
+    }
+
     public function pedidos(): HasMany
     {
         return $this->hasMany(Pedido::class);

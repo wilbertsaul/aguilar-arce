@@ -1,15 +1,16 @@
 @php
     $items = [
         ['ruta' => 'app.inicio', 'icono' => 'dashboard', 'texto' => 'Inicio'],
+        ['ruta' => 'app.empresas', 'icono' => 'apartment', 'texto' => 'Empresas', 'activa' => 'app.empresas*'],
         ['ruta' => 'app.plan', 'icono' => 'workspace_premium', 'texto' => 'Plan y pagos'],
     ];
-    $proximos = [['icono' => 'apartment', 'texto' => 'Empresas'], ['icono' => 'receipt_long', 'texto' => 'Ventas'], ['icono' => 'shopping_cart', 'texto' => 'Compras']];
+    $proximos = [['icono' => 'receipt_long', 'texto' => 'Ventas'], ['icono' => 'shopping_cart', 'texto' => 'Compras']];
 @endphp
 <nav class="bg-white rounded-2xl border border-byt-line p-3 space-y-1 text-sm">
     <p class="px-3 pt-1 pb-2 text-xs font-semibold text-byt-grey uppercase tracking-wide truncate">{{ $cuenta->nombre }}</p>
     @foreach ($items as $i)
         <a href="{{ route($i['ruta']) }}"
-           class="flex items-center gap-2 px-3 py-2 rounded-xl {{ request()->routeIs($i['ruta']) ? 'bg-byt-mist text-byt-navy font-semibold' : 'text-on-surface hover:bg-byt-mist' }}">
+           class="flex items-center gap-2 px-3 py-2 rounded-xl {{ request()->routeIs($i['activa'] ?? $i['ruta']) ? 'bg-byt-mist text-byt-navy font-semibold' : 'text-on-surface hover:bg-byt-mist' }}">
             <span class="material-symbols-outlined text-[20px]">{{ $i['icono'] }}</span>{{ $i['texto'] }}
         </a>
     @endforeach

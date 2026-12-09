@@ -95,6 +95,8 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(function () {
     Route::get('/', [AppCuentaController::class, 'inicio'])->name('inicio');
     Route::get('/plan', [AppCuentaController::class, 'plan'])->name('plan');
+    Route::get('/empresas', [AppCuentaController::class, 'empresas'])->name('empresas');
+    Route::get('/empresas/{empresa}', [AppCuentaController::class, 'empresa'])->whereNumber('empresa')->name('empresas.configurar');
 });
 
 // Webhook de Culqi (no requiere sesión)
