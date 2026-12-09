@@ -13,17 +13,18 @@ class JsonpeConsumosTable
         return $table
             ->columns([
                 TextColumn::make('created_at')->label('Fecha')->dateTime('d/m/Y H:i')->sortable(),
-                TextColumn::make('funcion')->label('Funci�n')->badge(),
-                TextColumn::make('creditos')->label('Cr�ditos')->numeric()->sortable(),
+                TextColumn::make('funcion')->label('Función')->badge(),
+                TextColumn::make('creditos')->label('Créditos')->numeric()->sortable(),
                 TextColumn::make('user.name')->label('Usuario'),
                 TextColumn::make('referencia')->label('Referencia')->limit(40),
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
                 SelectFilter::make('funcion')
-                    ->label('Funci�n')
+                    ->label('Función')
                     ->options([
                         'facturador' => 'Facturador',
+                        'facturacion' => 'Sistema de facturación',
                         'descarga_cliente' => 'Descarga cliente',
                         'descarga_simulador' => 'Descarga simulador',
                         'prueba' => 'Usuario de prueba',

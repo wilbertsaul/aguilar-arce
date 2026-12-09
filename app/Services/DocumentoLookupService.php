@@ -8,12 +8,12 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Consulta de DNI (RENIEC) y RUC (SUNAT) vía json.pe, con caché previa.
+ * Consulta de DNI (RENIEC) y RUC (SUNAT) vÃ­a json.pe, con cachÃ© previa.
  *
  * Mismo flujo que el facturador de IziPay: primero se busca el documento
- * en la tabla de consultas y solo si no existe se gasta un crédito.
+ * en la tabla de consultas y solo si no existe se gasta un crÃ©dito.
  *
- * Registra cada llamada real en el ledger jsonpe_consumos (1 crédito).
+ * Registra cada llamada real en el ledger jsonpe_consumos (1 crÃ©dito).
  */
 class DocumentoLookupService
 {
@@ -81,7 +81,7 @@ class DocumentoLookupService
                 ->timeout((int) config('services.jsonpe.timeout', 15))
                 ->post($base.'/'.$ruta, [$ruta => $documento]);
         } catch (\Throwable $e) {
-            Log::warning('Consulta '.$tipo.' falló por red: '.$e->getMessage());
+            Log::warning('Consulta '.$tipo.' fallÃ³ por red: '.$e->getMessage());
             return ['ok' => false, 'motivo' => 'error_red'];
         }
 
@@ -91,7 +91,7 @@ class DocumentoLookupService
         }
 
         if (in_array($response->status(), [402, 429], true)) {
-            Log::warning('Consulta '.$tipo.': sin créditos o límite del proveedor ('.$response->status().').');
+            Log::warning('Consulta '.$tipo.': sin crÃ©ditos o lÃ­mite del proveedor ('.$response->status().').');
             return ['ok' => false, 'motivo' => 'limite_proveedor'];
         }
 
@@ -101,7 +101,7 @@ class DocumentoLookupService
         }
 
         if ($response->failed()) {
-            Log::warning('Consulta '.$tipo.' falló: HTTP '.$response->status().'.');
+            Log::warning('Consulta '.$tipo.' fallÃ³: HTTP '.$response->status().'.');
             return ['ok' => false, 'motivo' => 'error_red'];
         }
 

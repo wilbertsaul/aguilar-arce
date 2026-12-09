@@ -21,11 +21,11 @@ class ClientePanelController extends Controller
     private const TIPOS = [
         '01' => 'Factura',
         '03' => 'Boleta de venta',
-        '07' => 'Nota de cr�dito',
-        '08' => 'Nota de d�bito',
-        '09' => 'Gu�a de remisi�n',
-        '20' => 'Comprobante de retenci�n',
-        '40' => 'Comprobante de percepci�n',
+        '07' => 'Nota de crédito',
+        '08' => 'Nota de débito',
+        '09' => 'Guía de remisión',
+        '20' => 'Comprobante de retención',
+        '40' => 'Comprobante de percepción',
     ];
 
     public function panel(Request $request)
@@ -106,7 +106,7 @@ class ClientePanelController extends Controller
             } else {
                 if (! $ilimitado && ! $ledger->tienePresupuesto('descarga_cliente', 10)) {
                     DB::rollBack();
-                    return response()->json(['ok' => false, 'mensaje' => 'Servicio temporalmente sin capacidad. Intente m�s tarde.'], 503);
+                    return response()->json(['ok' => false, 'mensaje' => 'Servicio temporalmente sin capacidad. Intente más tarde.'], 503);
                 }
 
                 $xml = $jsonpe->descargarXml($ruc, $solUser, $solPassword, $rucEmisor, $tipo, $serie, $correlativo);

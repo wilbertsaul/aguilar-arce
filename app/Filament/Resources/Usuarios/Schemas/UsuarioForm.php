@@ -30,13 +30,13 @@ class UsuarioForm
                         ->unique(ignoreRecord: true)
                         ->maxLength(255),
                     TextInput::make('password')
-                        ->label('Contraseña')
+                        ->label('ContraseÃ±a')
                         ->password()
                         ->revealable()
                         ->default(fn () => \Illuminate\Support\Str::random(12))
                         ->required(fn (string $operation): bool => $operation === 'create')
                         ->dehydrated(fn ($state) => filled($state))
-                        ->helperText('Se genera automáticamente. Cópiala antes de guardar.'),
+                        ->helperText('Se genera automÃ¡ticamente. CÃ³piala antes de guardar.'),
                     Select::make('rol')
                         ->label('Rol base')
                         ->options(['admin' => 'Administrador', 'operador' => 'Operador'])

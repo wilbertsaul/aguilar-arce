@@ -46,8 +46,8 @@ class CreateUsuario extends CreateRecord
         }
 
         \Filament\Notifications\Notification::make()
-            ->title('Usuario creado — envía estas credenciales')
-            ->body("Usuario: {$record->email}\nContraseña: {$this->plainPassword}")
+            ->title('Usuario creado â€” envÃ­a estas credenciales')
+            ->body("Usuario: {$record->email}\nContraseÃ±a: {$this->plainPassword}")
             ->success()
             ->persistent()
             ->send();

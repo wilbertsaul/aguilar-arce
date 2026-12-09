@@ -17,7 +17,7 @@ class JsonpeConsumoResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Descargas SUNAT';
+    protected static string|UnitEnum|null $navigationGroup = 'json.pe';
 
     protected static ?string $navigationLabel = 'Consumo json.pe';
 

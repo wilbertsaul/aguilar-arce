@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Services\Creditos\CapacidadJsonpe;
 use App\Services\Creditos\JsonpeLedger;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -13,7 +14,7 @@ class ConsumoJsonpe extends Page
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Descargas SUNAT';
+    protected static string|UnitEnum|null $navigationGroup = 'json.pe';
 
     protected static ?string $navigationLabel = 'Presupuesto json.pe';
 
@@ -22,6 +23,11 @@ class ConsumoJsonpe extends Page
     public function getResumen(): array
     {
         return app(JsonpeLedger::class)->resumenMes();
+    }
+
+    public function getCapacidad(): array
+    {
+        return app(CapacidadJsonpe::class)->resumen();
     }
 
     public function getTotalConsumido(): int

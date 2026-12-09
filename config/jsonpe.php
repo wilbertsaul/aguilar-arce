@@ -15,6 +15,12 @@ return [
     ],
 
     /*
+    | Créditos al mes del plan contratado en json.pe (Básico 20.000, Profesional
+    | 50.000, Enterprise 150.000). El admin avisa cuando los cupos vendidos se acercan.
+    */
+    'capacidad_mes' => (int) env('JSONPE_CAPACIDAD_MES', 20000),
+
+    /*
     | TTL del cache de comprobantes (dias).
     */
     'cache_comprobantes_dias' => (int) env('JSONPE_CACHE_COMPROBANTES_DIAS', 30),

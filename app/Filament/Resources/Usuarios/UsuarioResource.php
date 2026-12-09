@@ -21,7 +21,7 @@ class UsuarioResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Administración';
+    protected static string|UnitEnum|null $navigationGroup = 'AdministraciÃ³n';
 
     protected static ?string $navigationLabel = 'Usuarios y permisos';
 

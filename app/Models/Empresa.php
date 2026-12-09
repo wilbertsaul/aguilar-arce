@@ -68,6 +68,11 @@ class Empresa extends Model
         return $this->hasMany(Cliente::class);
     }
 
+    public function comprobantes(): HasMany
+    {
+        return $this->hasMany(Comprobante::class);
+    }
+
     /** Lotes de Compras (uno por periodo). */
     public function lotes(): HasMany
     {
