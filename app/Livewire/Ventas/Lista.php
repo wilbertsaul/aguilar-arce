@@ -6,11 +6,14 @@ use App\Jobs\EnviarComprobante;
 use App\Livewire\Empresas\Concerns\ResuelveCuenta;
 use App\Models\Comprobante;
 use App\Models\Cuenta;
+use App\Models\SunatOperacion;
+use App\Services\Facturacion\AnulacionService;
 use App\Services\WhatsApp\EnvioWhatsApp;
 use App\Services\WhatsApp\WahaClient;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use RuntimeException;
 
 /** Comprobantes emitidos por las empresas de la cuenta. */
 class Lista extends Component
@@ -90,6 +93,7 @@ class Lista extends Component
 
     public function abrirWhatsapp(int $id): void
     {
+        $this->cerrarAnular();
         $c = $this->consulta()->whereKey($id)->first();
 
         if (! $c) {
@@ -131,18 +135,82 @@ class Lista extends Component
         $this->mensaje = $r['mensaje'];
     }
 
+    /** Comprobante con el formulario de anulación abierto. */
+    public ?int $anularId = null;
+
+    public string $anularMotivo = '';
+
+    public ?string $anularError = null;
+
+    public function abrirAnular(int $id): void
+    {
+        $this->cerrarWhatsapp();
+        $this->anularId = $this->consulta()->whereKey($id)->value('id');
+        $this->reset(['anularMotivo', 'anularError']);
+    }
+
+    public function cerrarAnular(): void
+    {
+        $this->reset(['anularId', 'anularMotivo', 'anularError']);
+    }
+
+    public function anular(AnulacionService $anulaciones): void
+    {
+        abort_unless(in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true), 403);
+
+        $c = $this->anularId ? $this->consulta()->whereKey($this->anularId)->first() : null;
+
+        if (! $c) {
+            $this->cerrarAnular();
+
+            return;
+        }
+
+        try {
+            $op = $anulaciones->anular($c, $this->anularMotivo, auth()->user());
+        } catch (RuntimeException $e) {
+            $this->anularError = $e->getMessage();
+
+            return;
+        }
+
+        $this->cerrarAnular();
+        $this->mensaje = match ($op->estado) {
+            'aceptado', 'observado' => $c->numeroCompleto().' quedó anulado ante SUNAT.',
+            'enviado' => 'Anulación de '.$c->numeroCompleto().' enviada. SUNAT la está procesando; el estado se actualiza solo.',
+            default => 'SUNAT no aceptó la anulación de '.$c->numeroCompleto().': '.$op->sunat_descripcion,
+        };
+    }
+
+    public function consultarAnulacion(int $id, AnulacionService $anulaciones): void
+    {
+        $op = SunatOperacion::query()->whereKey($id)
+            ->whereIn('empresa_id', $this->cuenta()->empresas()->withTrashed()->pluck('id'))->first();
+
+        if (! $op) {
+            return;
+        }
+
+        $op = $anulaciones->consultar($op);
+        $this->mensaje = $op->estado === 'enviado'
+            ? 'SUNAT aún está procesando la anulación. Vuelve a consultar en unos minutos.'
+            : 'Anulación '.$op->referencia.': '.(Comprobante::ESTADOS[$op->estado] ?? $op->estado).'.';
+    }
+
     public function render()
     {
         $comprobantes = $this->consulta()
-            ->with('empresa:id,cuenta_id,ruc,razon_social,whatsapp_session,whatsapp_vinculado_at')
+            ->with(['empresa:id,cuenta_id,ruc,razon_social,produccion,whatsapp_session,whatsapp_vinculado_at', 'ultimaAnulacion'])
             ->latest('id')->paginate(25);
         $cuenta = $this->cuenta();
 
         return view('livewire.ventas.lista', [
             'comprobantes' => $comprobantes,
             'empresas' => $cuenta->empresas()->orderBy('razon_social')->get(['id', 'razon_social']),
-            'enCurso' => $comprobantes->contains(fn ($c) => in_array($c->estado, ['pendiente', 'enviado'], true)),
+            'enCurso' => $comprobantes->contains(fn ($c) => in_array($c->estado, ['pendiente', 'enviado'], true)
+                || $c->ultimaAnulacion?->enCurso()),
             'puedeEmitir' => in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true),
+            'plazoAnulacion' => today()->subDays(AnulacionService::PLAZO_DIAS),
             'whatsappPlan' => WahaClient::configurado() && $cuenta->permiteWhatsapp(),
         ]);
     }

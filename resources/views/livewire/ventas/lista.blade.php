@@ -53,6 +53,16 @@
                                 <p class="text-xs text-byt-grey mt-1 break-words">{{ $c->sunat_codigo ? $c->sunat_codigo.': ' : '' }}{{ \Illuminate\Support\Str::limit($c->sunat_descripcion, 160) }}</p>
                             @endif
                             @if ($c->sunat_notas)<p class="text-xs text-teal-700 mt-1 break-words">{{ \Illuminate\Support\Str::limit($c->sunat_notas, 160) }}</p>@endif
+                            @if ($an = $c->ultimaAnulacion)
+                                @if ($an->enCurso())
+                                    <p class="text-xs text-blue-800 mt-1">Anulación en proceso ({{ $an->referencia }})
+                                        @if ($puedeEmitir && $an->estado === 'enviado')<button type="button" wire:click="consultarAnulacion({{ $an->id }})" class="underline font-semibold ml-1">Consultar</button>@endif</p>
+                                @elseif (in_array($an->estado, ['rechazado', 'error'], true) && $c->esValido())
+                                    <p class="text-xs text-red-700 mt-1 break-words">Anulación no aceptada: {{ $an->sunat_codigo ? $an->sunat_codigo.' ' : '' }}{{ \Illuminate\Support\Str::limit($an->sunat_descripcion, 140) }}</p>
+                                @elseif ($c->estado === 'anulado')
+                                    <p class="text-xs text-byt-grey mt-1">{{ $an->tipoNombre() }} {{ $an->referencia }} · {{ $an->motivo }}</p>
+                                @endif
+                            @endif
                             @if ($c->whatsapp_estado === 'enviado')
                                 <p class="text-xs text-green-700 mt-1 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">done_all</span>
                                     WhatsApp {{ \App\Services\WhatsApp\Telefono::mostrar($c->whatsapp_numero) }} · {{ $c->whatsapp_enviado_at?->format('d/m H:i') }}</p>
@@ -72,11 +82,35 @@
                             @if ($puedeEmitir && $whatsappPlan && $c->esValido() && $c->xml_path && $c->empresa?->whatsappVinculado())
                                 <button type="button" wire:click="abrirWhatsapp({{ $c->id }})" class="text-green-700 font-semibold">WhatsApp</button>
                             @endif
+                            @if ($puedeEmitir && $c->esValido() && $c->fecha_emision->gte($plazoAnulacion) && ! $c->ultimaAnulacion?->enCurso()
+                                && $c->ambiente === $c->empresa?->ambiente())
+                                <button type="button" wire:click="abrirAnular({{ $c->id }})" class="text-red-700 font-semibold">Anular</button>
+                            @endif
                             @if ($puedeEmitir && in_array($c->estado, ['error'], true))
                                 <button type="button" wire:click="reenviar({{ $c->id }})" class="text-amber-700 font-semibold">Reenviar</button>
                             @endif
                         </td>
                     </tr>
+                    @if ($anularId === $c->id)
+                        <tr wire:key="cpe-an-{{ $c->id }}" class="bg-red-50/60 border-b border-byt-line/60">
+                            <td colspan="6" class="px-4 py-3">
+                                <p class="text-sm text-byt-navy mb-2">Anular <strong>{{ $c->tipoNombre() }} {{ $c->numeroCompleto() }}</strong> ante SUNAT
+                                    {{ in_array('03', [$c->tipo_doc, $c->afectado?->tipo_doc], true) ? '(resumen diario)' : '(comunicación de baja)' }}. No se puede deshacer.</p>
+                                <div class="flex flex-wrap items-end gap-3">
+                                    <div class="grow max-w-md">
+                                        <label class="byt-label">Motivo</label>
+                                        <input wire:model="anularMotivo" wire:keydown.enter="anular" class="byt-input" maxlength="100" placeholder="Error en el monto, venta no realizada…" autofocus>
+                                    </div>
+                                    <button type="button" wire:click="anular" wire:loading.attr="disabled" class="btn-byt !bg-red-700 !border-red-700">
+                                        <span wire:loading.remove wire:target="anular">Anular comprobante</span>
+                                        <span wire:loading wire:target="anular">Enviando a SUNAT…</span>
+                                    </button>
+                                    <button type="button" wire:click="cerrarAnular" class="text-sm text-byt-grey hover:text-byt-navy">Cancelar</button>
+                                </div>
+                                @if ($anularError)<p class="text-sm text-red-700 mt-2">{{ $anularError }}</p>@endif
+                            </td>
+                        </tr>
+                    @endif
                     @if ($whatsappId === $c->id)
                         <tr wire:key="cpe-wa-{{ $c->id }}" class="bg-green-50/60 border-b border-byt-line/60">
                             <td colspan="6" class="px-4 py-3">

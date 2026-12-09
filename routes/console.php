@@ -15,3 +15,6 @@ Schedule::command('suscripciones:recordar')->dailyAt('09:00')->withoutOverlappin
 
 // Facturación: reenvío de comprobantes pendientes o con error de envío.
 Schedule::command('facturacion:reintentar')->everyTenMinutes()->withoutOverlapping();
+
+// Facturación: tickets de anulaciones (bajas y resúmenes) que SUNAT aún procesa.
+Schedule::command('facturacion:tickets')->everyTenMinutes()->withoutOverlapping();

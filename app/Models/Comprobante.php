@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Comprobante extends Model
 {
@@ -88,6 +89,17 @@ class Comprobante extends Model
     public function notas(): HasMany
     {
         return $this->hasMany(self::class, 'afectado_id');
+    }
+
+    public function anulaciones(): HasMany
+    {
+        return $this->hasMany(SunatOperacion::class);
+    }
+
+    /** Última anulación intentada (en curso, aceptada o fallida). */
+    public function ultimaAnulacion(): HasOne
+    {
+        return $this->hasOne(SunatOperacion::class)->latestOfMany();
     }
 
     public function numeroCompleto(): string
