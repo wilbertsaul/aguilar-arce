@@ -47,6 +47,17 @@ php artisan test --filter=DescargaSunatListadoTest
 
 Usan `Http::fake()`: nunca llaman a SUNAT ni a json.pe reales.
 
+### Usuario de prueba (solo local)
+
+Cuenta **sin límites** para probar el portal sin gastar créditos de cliente. Define en tu `.env` local
+`USUARIO_PRUEBA_EMAIL` y `USUARIO_PRUEBA_PASSWORD` (mínimo 12 caracteres) y ejecuta:
+
+```
+php artisan db:seed --class=UsuarioPruebaSeeder
+```
+
+El seeder se niega a correr con `APP_ENV=production` y no está en `DatabaseSeeder`.
+
 ---
 
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
