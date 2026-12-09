@@ -8,7 +8,7 @@ class PaqueteController extends Controller
 {
     public function index()
     {
-        $planes = Plan::where('activo', true)->orderBy('orden')->get();
+        $planes = Plan::descargas()->where('activo', true)->orderBy('orden')->get();
 
         return view('pages.paquetes', [
             'planes' => $planes,

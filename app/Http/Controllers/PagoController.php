@@ -4,198 +4,191 @@ namespace App\Http\Controllers;
 
 use App\Models\Pedido;
 use App\Models\Plan;
+use App\Models\User;
+use App\Services\Culqi\CulqiRechazo;
 use App\Services\Culqi\CulqiService;
 use App\Services\SuscripcionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
+/**
+ * Pagos con Culqi (tarjeta / Yape) en dos pasos:
+ *  1. POST /pagos/pedido  → crea el pedido y devuelve lo que necesita el
+ *     Checkout Custom de Culqi en el navegador (monto, si se permite Yape).
+ *  2. POST /pagos/cobrar  → recibe el token de Culqi, crea el cargo y, si
+ *     Culqi lo aprueba, activa el plan en el mismo request.
+ */
 class PagoController extends Controller
 {
     public function __construct(
         private readonly CulqiService $culqi,
         private readonly SuscripcionService $suscripcionService,
-    ) {
-    }
+    ) {}
 
-    /**
-     * Crear el checkout de pago (Culqi: Yape / tarjeta) para un plan.
-     */
-    public function crearCheckout(Request $request): JsonResponse
+    public function crearPedido(Request $request): JsonResponse
     {
+        /** @var User $user */
         $user = $request->user();
-
-        if (! $user instanceof \App\Models\User || ! $user->esCliente()) {
-            return response()->json(['ok' => false, 'mensaje' => 'Solo clientes autenticados pueden comprar.'], 403);
-        }
 
         $v = $request->validate([
             'plan_id' => ['required', 'integer', 'exists:planes,id'],
         ]);
 
-        /** @var Plan $plan */
         $plan = Plan::find($v['plan_id']);
 
         if (! $plan || ! $plan->activo) {
             return response()->json(['ok' => false, 'mensaje' => 'El plan solicitado no está disponible.'], 404);
         }
 
-        $monto = (int) round((float) $plan->precio * 100); // centavos (PEN)
+        $cuenta = null;
 
-        if ($monto <= 0 || $monto > $this->culqi->montoLimite()) {
-            return response()->json([
-                'ok' => false,
-                'mensaje' => 'El monto del plan supera el tope de pago de Yape (S/ 2.000).',
-            ], 422);
+        if ($plan->esFacturacion()) {
+            $cuenta = $user->cuenta();
+
+            if (! $cuenta || $user->rolEnCuenta() !== 'dueno') {
+                return response()->json(['ok' => false, 'mensaje' => 'Solo el dueño de la cuenta puede pagar el plan.'], 403);
+            }
+            if (! $user->hasVerifiedEmail()) {
+                return response()->json(['ok' => false, 'mensaje' => 'Primero verifica tu correo electrónico.'], 403);
+            }
+            if ($cuenta->estaSuspendida()) {
+                return response()->json(['ok' => false, 'mensaje' => 'Tu cuenta está suspendida. Contáctanos.'], 403);
+            }
+        } elseif (! $user->esCliente()) {
+            return response()->json(['ok' => false, 'mensaje' => 'Solo clientes autenticados pueden comprar.'], 403);
+        }
+
+        if (! $this->culqi->isConfigured()) {
+            return response()->json(['ok' => false, 'mensaje' => 'Los pagos en línea no están disponibles en este momento. Contáctanos.'], 503);
+        }
+
+        $monto = (int) round((float) $plan->precio * 100);
+
+        if ($monto <= 0) {
+            return response()->json(['ok' => false, 'mensaje' => 'El plan no tiene un precio válido.'], 422);
         }
 
         $pedido = Pedido::create([
             'user_id' => $user->id,
+            'cuenta_id' => $cuenta?->id,
             'plan_id' => $plan->id,
             'monto' => $plan->precio,
             'moneda' => 'PEN',
             'estado' => 'pendiente',
         ]);
 
-        $returnUrl = route('pagos.retorno', ['pedido' => $pedido->id]);
-
-        try {
-            $checkout = $this->culqi->crearCheckout(
-                $monto,
-                'Paquete '.$plan->nombre.' - BYT SOLUTION',
-                $returnUrl,
-                [
-                    'ruc' => $user->ruc,
-                    'names' => $user->name,
-                    'email' => $user->email,
-                ]
-            );
-        } catch (\Throwable $e) {
-            $pedido->update(['estado' => 'fallido', 'notas' => $e->getMessage()]);
-
-            return response()->json([
-                'ok' => false,
-                'mensaje' => 'No se pudo iniciar el checkout con Culqi: '.$e->getMessage(),
-            ], 502);
-        }
-
-        $pedido->update(['referencia' => $checkout['id']]);
-
         return response()->json([
             'ok' => true,
             'pedido_id' => $pedido->id,
-            'checkout_id' => $checkout['id'],
-            'token' => $checkout['token'],
-            'url' => $checkout['url'],
+            'public_key' => $this->culqi->publicKey(),
             'monto' => $monto,
-            'estado' => $checkout['status'] ?? 'pending',
+            'titulo' => 'BYT SOLUTION',
+            'descripcion' => 'Plan '.$plan->nombre.' ('.$plan->periodicidad.')',
+            'email' => $user->email,
+            'yape' => $this->culqi->permiteYape($monto),
+        ]);
+    }
+
+    public function cobrar(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $v = $request->validate([
+            'pedido_id' => ['required', 'integer'],
+            'token' => ['required', 'string', 'max:100'],
+        ]);
+
+        // Reserva el pedido: un mismo pedido solo se cobra una vez aunque
+        // lleguen dos envíos (doble clic, reintento del navegador).
+        $pedido = DB::transaction(function () use ($v, $user) {
+            $fila = Pedido::whereKey($v['pedido_id'])
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $fila || $fila->estado !== 'pendiente') {
+                return null;
+            }
+
+            $fila->update(['estado' => 'procesando']);
+
+            return $fila;
+        });
+
+        if (! $pedido) {
+            return response()->json(['ok' => false, 'mensaje' => 'Este pedido ya fue procesado o no existe. Recarga la página.'], 409);
+        }
+
+        try {
+            $cargo = $this->culqi->cobrar(
+                (int) round((float) $pedido->monto * 100),
+                $v['token'],
+                $user->email,
+                'BYT SOLUTION - '.$pedido->plan?->nombre,
+                ['pedido_id' => $pedido->id],
+            );
+        } catch (CulqiRechazo $e) {
+            // Rechazo definitivo: el cliente puede reintentar con otro medio.
+            $pedido->update(['estado' => 'pendiente', 'notas' => mb_substr($e->detalle ?: $e->getMessage(), 0, 500)]);
+
+            return response()->json(['ok' => false, 'mensaje' => $e->getMessage()], 422);
+        } catch (Throwable $e) {
+            // No sabemos si Culqi cobró (timeout, red): queda "procesando"
+            // para revisión manual en el panel de Culqi; no se reintenta solo.
+            report($e);
+            $pedido->update(['notas' => mb_substr('Sin respuesta de Culqi: '.$e->getMessage(), 0, 500)]);
+
+            return response()->json([
+                'ok' => false,
+                'mensaje' => 'No pudimos confirmar el pago. No vuelvas a pagar: revisaremos tu pedido #'.$pedido->id.' y te contactaremos.',
+            ], 502);
+        }
+
+        try {
+            $this->activar($pedido, $cargo);
+        } catch (Throwable $e) {
+            // Culqi ya cobró: se guarda el cargo para activar a mano.
+            report($e);
+            $pedido->update(['referencia' => $cargo['id'], 'metodo' => $cargo['metodo'], 'notas' => 'Cobrado; falló la activación: '.mb_substr($e->getMessage(), 0, 300)]);
+
+            return response()->json([
+                'ok' => false,
+                'mensaje' => 'Recibimos tu pago, pero no pudimos activar el plan automáticamente. Lo activaremos a la brevedad (pedido #'.$pedido->id.').',
+            ], 500);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'mensaje' => 'Pago aprobado. Tu plan está activo.',
+            'redirect' => $pedido->cuenta_id ? route('app.inicio') : route('cliente.panel'),
         ]);
     }
 
     /**
-     * Retorno del checkout de Culqi (redireccion del navegador).
-     */
-    public function retorno(Request $request)
-    {
-        $pedidoId = (int) ($request->query('pedido') ?? $request->query('id') ?? 0);
-        $transactionId = (string) ($request->query('transaction') ?? $request->query('checkout_id') ?? '');
-
-        $pedido = Pedido::query()
-            ->where('user_id', $request->user()->id)
-            ->where(function ($q) use ($pedidoId, $transactionId) {
-                if ($pedidoId > 0) {
-                    $q->where('id', $pedidoId);
-                }
-                if (filled($transactionId)) {
-                    $q->orWhere('referencia', $transactionId);
-                }
-            })
-            ->first();
-
-        if (! $pedido) {
-            return redirect()->route('cliente.panel')->with('error', 'No encontramos el pedido de pago correspondiente.');
-        }
-
-        if ($pedido->estado !== 'pagado') {
-            $status = 'pending';
-            try {
-                $status = strtolower($this->culqi->estadoTransaccion((string) $pedido->referencia));
-            } catch (\Throwable $e) {
-                $status = 'pending';
-            }
-
-            if ($status === 'approved') {
-                $this->activar($pedido);
-            } else {
-                return redirect()->route('cliente.panel')
-                    ->with('error', 'El pago está pendiente de confirmación. Te activamos el acceso apenas se confirme el pago.');
-            }
-        }
-
-        if ($pedido->estado === 'pagado') {
-            return redirect()->route('cliente.panel')->with('status', 'Pago aprobado · Suscripción activada.');
-        }
-
-        return redirect()->route('cliente.panel');
-    }
-
-    /**
-     * Webhook de Culqi (notificaciones de pago).
+     * La confirmación del pago llega en la respuesta del cargo (cobrar()).
+     * El webhook solo se registra y se responde 200 para que Culqi no reintente:
+     * su contenido no es de confiar (cualquiera puede llamar a esta URL).
      */
     public function webhook(Request $request): JsonResponse
     {
-        // El contenido del webhook NO es de confiar: cualquiera puede llamar a
-        // esta URL. Solo se usa para ubicar el pedido; el estado real del pago
-        // se confirma siempre consultando la API de Culqi.
-        $payload = $request->json('data', $request->all());
-        $payload = is_array($payload) ? $payload : [];
+        Log::info('Webhook Culqi recibido (sin acción).', [
+            'tipo' => $request->input('type'),
+            'objeto' => $request->input('object'),
+        ]);
 
-        $transactionId = (string) (
-            $payload['id']
-            ?? $payload['transaction_id']
-            ?? $payload['charge']['id']
-            ?? $request->input('id')
-            ?? $request->input('transaction_id')
-            ?? ''
-        );
-
-        if (blank($transactionId)) {
-            return response()->json(['status' => 'ok', 'procesado' => false]);
-        }
-
-        // Solo por referencia de Culqi (nunca por el id interno del pedido).
-        $pedido = Pedido::where('referencia', $transactionId)->first();
-
-        if (! $pedido || $pedido->estado === 'pagado') {
-            return response()->json(['status' => 'ok', 'procesado' => false]);
-        }
-
-        try {
-            $status = strtolower($this->culqi->estadoTransaccion((string) $pedido->referencia));
-        } catch (\Throwable $e) {
-            report($e);
-
-            // 5xx para que Culqi reintente la notificación más tarde.
-            return response()->json(['status' => 'error', 'procesado' => false], 503);
-        }
-
-        if ($status !== 'approved') {
-            return response()->json(['status' => 'ok', 'procesado' => false]);
-        }
-
-        $this->activar($pedido);
-
-        return response()->json(['status' => 'ok', 'procesado' => true]);
+        return response()->json(['status' => 'ok']);
     }
 
     /**
-     * Marca el pedido como pagado y activa la suscripción.
+     * Marca el pedido como pagado y activa la suscripción (una sola vez).
      */
-    private function activar(Pedido $pedido): void
+    private function activar(Pedido $pedido, array $cargo): void
     {
-        // Retorno y webhook pueden llegar a la vez: se bloquea la fila para
-        // activar la suscripción una sola vez.
-        DB::transaction(function () use ($pedido) {
+        DB::transaction(function () use ($pedido, $cargo) {
             $fila = Pedido::whereKey($pedido->id)->lockForUpdate()->first();
 
             if (! $fila || $fila->estado === 'pagado') {
@@ -204,13 +197,18 @@ class PagoController extends Controller
 
             $fila->update([
                 'estado' => 'pagado',
-                'metodo' => $fila->metodo ?: 'culqi',
+                'referencia' => $cargo['id'],
+                'metodo' => $cargo['metodo'],
+                'data' => $cargo['respuesta'],
+                // El comprobante de BYT SOLUTION se emite cuando se active esa función.
+                'comprobante_estado' => 'pendiente',
             ]);
 
             $suscripcion = $this->suscripcionService->activar(
                 $fila->user_id,
                 $fila->plan_id,
-                $fila->plan?->periodicidad
+                $fila->plan?->periodicidad,
+                $fila->cuenta_id,
             );
 
             if ($suscripcion) {

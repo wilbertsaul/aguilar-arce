@@ -10,6 +10,8 @@ use App\Http\Controllers\FacturadorController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PaqueteController;
 use App\Http\Controllers\PagoController;
+use App\Http\Controllers\RegistroController;
+use App\Http\Controllers\AppCuentaController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -61,13 +63,39 @@ Route::middleware(['auth', 'cliente.activo'])->group(function () {
         ->name('cliente.lote.zip');
 });
 
-// Pagos (Culqi: Yape / tarjeta)
-Route::post('/pagos/checkout', [PagoController::class, 'crearCheckout'])
-    ->middleware('auth')
-    ->name('pagos.checkout');
-Route::get('/pagos/retorno', [PagoController::class, 'retorno'])
-    ->middleware('auth')
-    ->name('pagos.retorno');
+// Pagos (Culqi Checkout Custom: tarjeta / Yape)
+Route::middleware('auth')->group(function () {
+    Route::post('/pagos/pedido', [PagoController::class, 'crearPedido'])
+        ->middleware('throttle:10,1')
+        ->name('pagos.pedido');
+    Route::post('/pagos/cobrar', [PagoController::class, 'cobrar'])
+        ->middleware('throttle:10,1')
+        ->name('pagos.cobrar');
+});
+
+// Sistema de facturación: planes, autoregistro y verificación de correo
+Route::get('/planes', [RegistroController::class, 'planes'])->name('planes');
+Route::middleware('guest')->group(function () {
+    Route::get('/registro', [RegistroController::class, 'create'])->name('registro');
+    Route::post('/registro', [RegistroController::class, 'store'])
+        ->middleware('throttle:5,1')
+        ->name('registro.store');
+});
+Route::middleware('auth')->group(function () {
+    Route::get('/email/verificar', [RegistroController::class, 'aviso'])->name('verification.notice');
+    Route::get('/email/verificar/{id}/{hash}', [RegistroController::class, 'verificar'])
+        ->middleware(['signed', 'throttle:6,1'])
+        ->name('verification.verify');
+    Route::post('/email/verificar/reenviar', [RegistroController::class, 'reenviar'])
+        ->middleware('throttle:3,1')
+        ->name('verification.send');
+});
+
+// Aplicación del cliente (Livewire)
+Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(function () {
+    Route::get('/', [AppCuentaController::class, 'inicio'])->name('inicio');
+    Route::get('/plan', [AppCuentaController::class, 'plan'])->name('plan');
+});
 
 // Webhook de Culqi (no requiere sesión)
 Route::post('/webhooks/culqi', [PagoController::class, 'webhook'])

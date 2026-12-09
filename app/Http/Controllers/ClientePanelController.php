@@ -38,7 +38,7 @@ class ClientePanelController extends Controller
         return view('pages.cliente-panel', [
             'user' => $user,
             'suscripcion' => $sub,
-            'planes' => Plan::where('activo', true)->orderBy('orden')->get(),
+            'planes' => Plan::descargas()->where('activo', true)->orderBy('orden')->get(),
             'pedidos' => Pedido::where('user_id', $user->id)->latest()->limit(10)->get(),
             'tipos' => self::TIPOS,
             'consumos' => $user->consumos()->latest()->limit(20)->get(),

@@ -10,7 +10,7 @@ class Suscripcion extends Model
     protected $table = 'suscripciones';
 
     protected $fillable = [
-        'user_id', 'plan_id', 'periodo', 'consultas_incluidas', 'consultas_usadas',
+        'user_id', 'cuenta_id', 'plan_id', 'periodo', 'consultas_incluidas', 'consultas_usadas',
         'inicia_at', 'expira_at', 'estado', 'notas',
     ];
 
@@ -24,6 +24,16 @@ class Suscripcion extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function cuenta(): BelongsTo
+    {
+        return $this->belongsTo(Cuenta::class);
+    }
+
+    public function cupos(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(SuscripcionCupo::class);
     }
 
     public function plan(): BelongsTo

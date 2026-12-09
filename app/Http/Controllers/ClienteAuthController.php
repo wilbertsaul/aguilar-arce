@@ -34,7 +34,10 @@ class ClienteAuthController extends Controller
                 return back()->withErrors(['email' => 'Tu cuenta está suspendida.'])->withInput();
             }
 
-            return redirect()->intended(route('cliente.panel'));
+            // Clientes del sistema de facturación entran a /app; los de descargas, al panel.
+            $destino = $user->cuenta() ? route('app.inicio') : route('cliente.panel');
+
+            return redirect()->intended($destino);
         }
 
         return back()->withErrors(['email' => 'Credenciales incorrectas.'])->withInput();

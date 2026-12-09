@@ -4,22 +4,29 @@ namespace App\Services\Culqi;
 
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 /**
- * Cliente de la API de pagos Culqi (Yape / tarjeta).
+ * Cliente de pagos Culqi (tarjeta / Yape).
  *
- * Flujo de checkout:
- *  1. Se crea un checkout (orden de pago) contra api.culqi.com.
- *  2. Culqi devuelve la URL del checkout (hosted page) donde el cliente
- *     paga con Yape o tarjeta.
- *  3. Culqi notifica al webhook (o el cliente vuelve a `return_url`).
- *  4. Se consulta/confirmar el estado de la transaccion y se activa la suscripcion.
+ * Flujo (documentación de Culqi y SDK oficial culqi-php):
+ *  1. En el navegador, Culqi Checkout Custom (https://js.culqi.com/checkout-js)
+ *     genera un token: "tkn_..." (tarjeta) o "ype_..." (Yape).
+ *  2. El servidor crea el cargo: POST https://api.culqi.com/v2/charges con la
+ *     llave secreta (Authorization: Bearer sk_...).
+ *  3. Si Culqi responde el cargo, el pago está hecho: se activa el plan en el
+ *     mismo request. No depende del webhook.
+ *
+ * Yape tiene un tope de S/ 2,000 por pago; por encima solo se acepta tarjeta.
  */
 class CulqiService
 {
     private string $baseUrl;
+
     private string $publicKey;
+
     private string $secret;
+
     private int $timeout;
 
     public function __construct()
@@ -35,115 +42,80 @@ class CulqiService
         return filled($this->publicKey) && filled($this->secret);
     }
 
-    /**
-     * Tope maximo de pago por transaccion (culquis Yape). Centavos.
-     */
-    public function montoLimite(): int
+    public function publicKey(): string
     {
-        // Tope maximo en PEN (culquis Yape): S/ 2.000.
-        $max = (int) (config('culqi.monto_maximo') ?: 2000);
-
-        return (int) round($max * 100); // centavos
+        return $this->publicKey;
     }
 
-    public function crearCheckout(int $monto, string $descripcion, string $returnUrl, array $customer = []): array
+    /** Tope de Yape por transacción, en céntimos. */
+    public function limiteYape(): int
+    {
+        return (int) round(((int) (config('culqi.monto_maximo') ?: 2000)) * 100);
+    }
+
+    public function permiteYape(int $montoCentimos): bool
+    {
+        return $montoCentimos > 0 && $montoCentimos <= $this->limiteYape();
+    }
+
+    public static function metodoDeToken(string $token): string
+    {
+        return str_starts_with($token, 'ype_') ? 'yape' : 'tarjeta';
+    }
+
+    /**
+     * Crea el cargo. Devuelve ['id' => 'chr_...', 'metodo' => 'tarjeta'|'yape', 'respuesta' => array].
+     *
+     * @throws CulqiRechazo cuando Culqi rechaza el pago (mensaje apto para el cliente)
+     * @throws RuntimeException cuando no se pudo hablar con Culqi
+     */
+    public function cobrar(int $montoCentimos, string $token, string $email, string $descripcion, array $metadata = []): array
     {
         if (! $this->isConfigured()) {
             throw new RuntimeException('Culqi no está configurado.');
         }
 
-        if ($monto <= 0 || $monto > $this->montoLimite()) {
-            throw new RuntimeException('El monto de la transacción está fuera de rango (máximo S/ 2.000).');
+        if (preg_match('/^(tkn|ype)_(test|live)_[A-Za-z0-9]+$/', $token) !== 1) {
+            throw new CulqiRechazo('El medio de pago no es válido. Inténtalo nuevamente.');
         }
 
-        $response = Http::withBasicAuth($this->secret, $this->secret)
-            ->timeout($this->timeout)
-            ->post($this->baseUrl.'/checkout', [
-                'token' => $this->publicKey,
-                'amount' => $monto,
-                'currency' => 'PEN',
-                'description' => $descripcion,
-                'customer' => array_filter($customer, fn ($v) => $v !== null && $v !== ''),
-                'order' => [
-                    'amount' => $monto,
-                    'currency' => 'PEN',
-                    'description' => $descripcion,
-                ],
-                'return_url' => $returnUrl,
-            ]);
+        $metodo = self::metodoDeToken($token);
 
-        if (! $response->successful()) {
-            throw new RuntimeException('Culqi rechazó la creación del checkout: '.$response->body());
+        if ($metodo === 'yape' && ! $this->permiteYape($montoCentimos)) {
+            throw new CulqiRechazo('Yape acepta pagos de hasta S/ 2,000. Paga este plan con tarjeta.');
         }
 
-        $data = $response->json();
-        $checkout = $data['checkout'] ?? $data['data'] ?? $data;
-
-        if (empty($checkout['id']) && empty($checkout['token'])) {
-            throw new RuntimeException('Culqi no devolvió el checkout correctamente: '.json_encode($data));
-        }
-
-        return [
-            'id' => (string) ($checkout['id'] ?? ''),
-            'token' => (string) ($checkout['token'] ?? ''),
-            'status' => (string) ($checkout['status'] ?? 'pending'),
-            'url' => (string) ($checkout['url'] ?? $checkout['checkout_url'] ?? ''),
-            'amount' => (int) ($checkout['amount'] ?? $monto),
-            'currency' => (string) ($checkout['currency'] ?? 'PEN'),
-        ];
-    }
-
-    /**
-     * Consulta el estado de una transacción / checkout en Culqi.
-     */
-    public function obtenerCheckout(string $id): array
-    {
-        if (! $this->isConfigured() || blank($id)) {
-            return ['id' => $id, 'status' => 'pending'];
-        }
-
-        $response = Http::withBasicAuth($this->secret, $this->secret)
-            ->timeout($this->timeout)
-            ->get($this->baseUrl.'/checkout/'.$id);
-
-        if (! $response->successful()) {
-            return ['id' => $id, 'status' => 'pending', 'error' => 'consulta_fallida'];
-        }
-
-        $data = $response->json();
-        $checkout = $data['checkout'] ?? $data['data'] ?? $data;
-
-        return [
-            'id' => (string) ($checkout['id'] ?? $id),
-            'token' => (string) ($checkout['token'] ?? ''),
-            'status' => (string) ($checkout['status'] ?? 'pending'),
-            'url' => (string) ($checkout['url'] ?? $checkout['checkout_url'] ?? ''),
-            'amount' => (int) ($checkout['amount'] ?? 0),
-            'currency' => (string) ($checkout['currency'] ?? 'PEN'),
-        ];
-    }
-
-    /**
-     * Confirma el estado de una transaccion de Culqi (usado por webhook y retorno).
-     */
-    public function estadoTransaccion(string $id): string
-    {
-        $checkout = $this->obtenerCheckout($id);
-
-        $status = strtolower((string) ($checkout['status'] ?? 'pending'));
-
-        // Algunos payloads reportan el estado en data.status / transaction.status
-        if ($status === 'pending') {
-            $raw = Http::withBasicAuth($this->secret, $this->secret)
+        try {
+            $response = Http::withToken($this->secret)
+                ->acceptJson()
                 ->timeout($this->timeout)
-                ->get($this->baseUrl.'/transactions/'.$id);
-
-            if ($raw->successful()) {
-                $payload = $raw->json();
-                $status = strtolower((string) ($payload['status'] ?? $payload['data']['status'] ?? $payload['transaction']['status'] ?? 'pending'));
-            }
+                ->post($this->baseUrl.'/v2/charges', [
+                    'amount' => $montoCentimos,
+                    'currency_code' => 'PEN',
+                    'email' => $email,
+                    'source_id' => $token,
+                    'description' => mb_substr($descripcion, 0, 80),
+                    'metadata' => array_map('strval', $metadata),
+                ]);
+        } catch (Throwable $e) {
+            throw new RuntimeException('No se pudo conectar con Culqi: '.$e->getMessage(), 0, $e);
         }
 
-        return $status;
+        $data = (array) $response->json();
+
+        if (! $response->successful() || ($data['object'] ?? null) !== 'charge' || blank($data['id'] ?? null)) {
+            // Culqi devuelve un mensaje para el cliente (user_message) y otro técnico (merchant_message).
+            $mensaje = (string) ($data['user_message'] ?? 'Culqi no aprobó el pago. Verifica los datos o usa otro medio de pago.');
+
+            throw new CulqiRechazo($mensaje, (string) ($data['merchant_message'] ?? $response->body()));
+        }
+
+        return [
+            'id' => (string) $data['id'],
+            'metodo' => $metodo,
+            'respuesta' => array_intersect_key($data, array_flip([
+                'id', 'amount', 'currency_code', 'reference_code', 'response_code', 'state', 'outcome',
+            ])),
+        ];
     }
 }

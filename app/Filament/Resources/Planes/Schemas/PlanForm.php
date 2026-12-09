@@ -7,6 +7,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 
 class PlanForm
@@ -26,6 +27,12 @@ class PlanForm
                         ->required()
                         ->maxLength(60)
                         ->unique(ignoreRecord: true),
+                    Select::make('tipo')
+                        ->label('Tipo de plan')
+                        ->options(['descargas' => 'Descargas SUNAT (/paquetes)', 'facturacion' => 'Facturación electrónica (/planes)'])
+                        ->required()
+                        ->default('descargas')
+                        ->live(),
                     Select::make('periodicidad')
                         ->label('Periodicidad')
                         ->options(['mensual' => 'Mensual', 'anual' => 'Anual'])
@@ -35,7 +42,9 @@ class PlanForm
                         ->label('Consultas incluidas')
                         ->numeric()
                         ->required()
-                        ->minValue(1),
+                        ->default(0)
+                        ->minValue(fn (Get $get) => $get('tipo') === 'facturacion' ? 0 : 1)
+                        ->visible(fn (Get $get) => $get('tipo') !== 'facturacion'),
                     TextInput::make('precio')
                         ->label('Precio (S/)')
                         ->numeric()
@@ -56,8 +65,22 @@ class PlanForm
                         ->rows(6)
                         ->columnSpanFull()
                         ->helperText('Se guardan como lista. Ej: Descarga individual, Soporte WhatsApp.')
-                        ->formatStateUsing(fn ($state) => is_array($state) ? implode("\\n", $state) : $state)
-                        ->dehydrateStateUsing(fn ($state) => $state ? array_values(array_filter(array_map('trim', explode("\\n", $state)))) : []),
+                        ->formatStateUsing(fn ($state) => is_array($state) ? implode("\n", $state) : $state)
+                        ->dehydrateStateUsing(fn ($state) => $state ? array_values(array_filter(array_map('trim', explode("\n", $state)))) : []),
+                ]),
+            Section::make('Límites y cupos mensuales (facturación)')
+                ->description('Los planes anuales renuevan estos cupos cada mes. Un cambio no afecta lo ya usado en el mes.')
+                ->columns(3)
+                ->visible(fn (Get $get) => $get('tipo') === 'facturacion')
+                ->schema([
+                    TextInput::make('max_empresas')->label('Empresas (RUC)')->numeric()->minValue(0)->default(0),
+                    TextInput::make('max_usuarios')->label('Usuarios')->numeric()->minValue(0)->default(0),
+                    TextInput::make('cupo_comprobantes')->label('Comprobantes / mes')->numeric()->minValue(0)->default(0),
+                    TextInput::make('cupo_consultas_doc')->label('Consultas DNI/RUC / mes')->numeric()->minValue(0)->default(0),
+                    TextInput::make('cupo_compras')->label('Descargas de compras / mes')->numeric()->minValue(0)->default(0),
+                    TextInput::make('soporte')->label('Soporte')->maxLength(40),
+                    Toggle::make('permite_lote')->label('Descarga por lote'),
+                    Toggle::make('permite_whatsapp')->label('Envío por WhatsApp'),
                 ]),
         ]);
     }

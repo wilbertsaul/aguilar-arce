@@ -2,7 +2,13 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// Suscripciones: vencimiento y recordatorios de renovación (la renovación es manual).
+// En producción necesita el scheduler: php artisan schedule:work (o cron con schedule:run).
+Schedule::command('suscripciones:vencer')->hourly()->withoutOverlapping();
+Schedule::command('suscripciones:recordar')->dailyAt('09:00')->withoutOverlapping();

@@ -71,26 +71,19 @@
 })();
 
 (() => {
+    // Pago con Culqi Checkout Custom (tarjeta / Yape): resources/js/culqi-pago.js
     document.querySelectorAll('.pagar-con-culqi').forEach((btn) => {
         btn.addEventListener('click', async () => {
-            const planId = btn.getAttribute('data-plan-id');
-            const planNombre = btn.getAttribute('data-plan-nombre') || 'plan';
-            const resp = await fetch('{{ route('pagos.checkout') }}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
-                    'Accept': 'application/json',
-                },
-                body: JSON.stringify({ plan_id: Number(planId) }),
-            });
-            const j = await resp.json();
-            if (!resp.ok || !j.ok) {
-                window.alert(j.mensaje || 'No se pudo iniciar el pago.');
-                return;
-            }
-            if (j.url) {
-                window.location.href = j.url;
+            btn.disabled = true;
+            try {
+                const r = await window.BytPago.pagar(btn.getAttribute('data-plan-id'), {
+                    onEstado: (texto, tipo) => { if (tipo === 'error' && texto) window.alert(texto); },
+                });
+                if (r && r.redirect) window.location.href = r.redirect;
+            } catch (e) {
+                // El mensaje ya se mostró en onEstado.
+            } finally {
+                btn.disabled = false;
             }
         });
     });

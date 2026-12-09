@@ -11,6 +11,7 @@ class Pedido extends Model
 
     protected $fillable = [
         'user_id',
+        'cuenta_id',
         'suscripcion_id',
         'plan_id',
         'monto',
@@ -20,6 +21,8 @@ class Pedido extends Model
         'metodo',
         'data',
         'notas',
+        'comprobante_estado',
+        'comprobante_id',
     ];
 
     protected $casts = [
@@ -35,6 +38,11 @@ class Pedido extends Model
     public function suscripcion(): BelongsTo
     {
         return $this->belongsTo(Suscripcion::class);
+    }
+
+    public function cuenta(): BelongsTo
+    {
+        return $this->belongsTo(Cuenta::class);
     }
 
     public function plan(): BelongsTo

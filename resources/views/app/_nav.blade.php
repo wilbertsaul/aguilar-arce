@@ -1,0 +1,28 @@
+@php
+    $items = [
+        ['ruta' => 'app.inicio', 'icono' => 'dashboard', 'texto' => 'Inicio'],
+        ['ruta' => 'app.plan', 'icono' => 'workspace_premium', 'texto' => 'Plan y pagos'],
+    ];
+    $proximos = [['icono' => 'apartment', 'texto' => 'Empresas'], ['icono' => 'receipt_long', 'texto' => 'Ventas'], ['icono' => 'shopping_cart', 'texto' => 'Compras']];
+@endphp
+<nav class="bg-white rounded-2xl border border-byt-line p-3 space-y-1 text-sm">
+    <p class="px-3 pt-1 pb-2 text-xs font-semibold text-byt-grey uppercase tracking-wide truncate">{{ $cuenta->nombre }}</p>
+    @foreach ($items as $i)
+        <a href="{{ route($i['ruta']) }}"
+           class="flex items-center gap-2 px-3 py-2 rounded-xl {{ request()->routeIs($i['ruta']) ? 'bg-byt-mist text-byt-navy font-semibold' : 'text-on-surface hover:bg-byt-mist' }}">
+            <span class="material-symbols-outlined text-[20px]">{{ $i['icono'] }}</span>{{ $i['texto'] }}
+        </a>
+    @endforeach
+    @foreach ($proximos as $i)
+        <span class="flex items-center gap-2 px-3 py-2 rounded-xl text-byt-grey/70 cursor-not-allowed" title="Próximamente">
+            <span class="material-symbols-outlined text-[20px]">{{ $i['icono'] }}</span>{{ $i['texto'] }}
+            <span class="ml-auto text-[10px] uppercase">Pronto</span>
+        </span>
+    @endforeach
+    <form method="POST" action="{{ route('cliente.logout') }}" class="pt-2 border-t border-byt-line mt-2">
+        @csrf
+        <button class="flex items-center gap-2 px-3 py-2 rounded-xl text-on-surface hover:bg-byt-mist w-full text-left">
+            <span class="material-symbols-outlined text-[20px]">logout</span>Salir
+        </button>
+    </form>
+</nav>

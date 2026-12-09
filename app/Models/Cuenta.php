@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * Cliente del sistema de facturación: paga el plan y agrupa usuarios y empresas.
+ * Es la unidad de aislamiento de datos.
+ */
+class Cuenta extends Model
+{
+    protected $table = 'cuentas';
+
+    public const ROLES = ['dueno' => 'Dueño', 'emisor' => 'Emisor', 'lectura' => 'Solo lectura'];
+
+    protected $fillable = [
+        'owner_user_id', 'nombre', 'fact_tipo_doc', 'fact_num_doc', 'fact_nombre',
+        'fact_direccion', 'estado',
+    ];
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    public function usuarios(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'cuenta_user')->withPivot('rol')->withTimestamps();
+    }
+
+    public function suscripciones(): HasMany
+    {
+        return $this->hasMany(Suscripcion::class);
+    }
+
+    public function pedidos(): HasMany
+    {
+        return $this->hasMany(Pedido::class);
+    }
+
+    /** Suscripción de facturación vigente (no vencida). */
+    public function suscripcionVigente(): ?Suscripcion
+    {
+        return $this->suscripciones()
+            ->where('estado', 'activa')
+            ->where('expira_at', '>', now())
+            ->latest('expira_at')
+            ->first();
+    }
+
+    /** Última suscripción de facturación, vigente o vencida. */
+    public function ultimaSuscripcion(): ?Suscripcion
+    {
+        return $this->suscripciones()->latest('expira_at')->first();
+    }
+
+    public function estaSuspendida(): bool
+    {
+        return $this->estado === 'suspendida';
+    }
+
+    public function pendienteDePago(): bool
+    {
+        return $this->estado === 'pendiente_pago';
+    }
+
+    /**
+     * Sin plan vigente (vencida o aún sin pagar): puede ver y descargar lo que
+     * ya tiene, pero no emitir ni descargar compras nuevas.
+     */
+    public function soloLectura(): bool
+    {
+        return $this->estaSuspendida() || $this->suscripcionVigente() === null;
+    }
+
+    public function documentoFacturacion(): string
+    {
+        return ($this->fact_tipo_doc === '6' ? 'RUC ' : 'DNI ').$this->fact_num_doc;
+    }
+}

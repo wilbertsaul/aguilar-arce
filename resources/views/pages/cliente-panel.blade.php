@@ -498,7 +498,7 @@
 })();
 
 (() => {
-    // Pago con Culqi (Yape / tarjeta) -> checkout -> redirige a Culqi.
+    // Pago con Culqi Checkout Custom (tarjeta / Yape): resources/js/culqi-pago.js
     const btnPago = document.getElementById('btn-pago');
     const selectPlan = document.getElementById('p-plan');
     const estadoPago = document.getElementById('p-pago-estado');
@@ -510,31 +510,14 @@
                 if (estadoPago) estadoPago.textContent = 'Selecciona un plan.';
                 return;
             }
-            if (estadoPago) estadoPago.textContent = 'Creando checkout…';
             btnPago.disabled = true;
             try {
-                const resp = await fetch('{{ route('pagos.checkout') }}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
-                        'Accept': 'application/json',
-                    },
-                    body: JSON.stringify({ plan_id: Number(planId) }),
+                const r = await window.BytPago.pagar(planId, {
+                    onEstado: (texto) => { if (estadoPago) estadoPago.textContent = texto; },
                 });
-                const j = await resp.json();
-                if (!resp.ok || !j.ok) {
-                    if (estadoPago) estadoPago.textContent = j.mensaje || 'No se pudo iniciar el pago.';
-                    return;
-                }
-                if (!j.url) {
-                    if (estadoPago) estadoPago.textContent = 'Culqi no devolvió una URL de checkout.';
-                    return;
-                }
-                if (estadoPago) estadoPago.textContent = 'Redirigiendo a Culqi…';
-                window.location.href = j.url;
-            } catch (err) {
-                if (estadoPago) estadoPago.textContent = 'Error de red.';
+                if (r && r.redirect) window.location.href = r.redirect;
+            } catch (e) {
+                // El mensaje ya se mostró en onEstado.
             } finally {
                 btnPago.disabled = false;
             }

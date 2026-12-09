@@ -17,6 +17,7 @@ class PlanesTable
             ->columns([
                 TextColumn::make('orden')->label('#')->sortable(),
                 TextColumn::make('nombre')->label('Nombre')->searchable()->sortable(),
+                TextColumn::make('tipo')->label('Tipo')->badge()->sortable(),
                 TextColumn::make('periodicidad')->label('Periodicidad')->badge(),
                 TextColumn::make('consultas')->label('Consultas')->numeric()->sortable(),
                 TextColumn::make('precio')->label('Precio')->money('PEN')->sortable(),

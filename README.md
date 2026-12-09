@@ -58,6 +58,21 @@ php artisan db:seed --class=UsuarioPruebaSeeder
 
 El seeder se niega a correr con `APP_ENV=production` y no está en `DatabaseSeeder`.
 
+## Sistema de facturación: cuentas, planes y pagos (fase 2)
+
+Diseño completo en `docs/diseno-facturacion.md`.
+
+- `/planes` → `/registro` → verificación de correo → `/app/plan` (pago) → `/app`.
+- Planes iniciales: `php artisan db:seed --class=PlanFacturacionSeeder` (editables en `/admin` → Planes, tipo *Facturación*).
+- Pagos con **Culqi Checkout Custom** (`https://js.culqi.com/checkout-js`): el navegador obtiene un token
+  y el servidor crea el cargo en `POST /v2/charges`; si Culqi lo aprueba, el plan se activa en el mismo
+  request. El webhook `/webhooks/culqi` no activa nada. Yape solo hasta S/ 2,000 (por encima, solo tarjeta).
+- Configurar `CULQI_PUBLIC_KEY` y `CULQI_SECRET` (prueba: `pk_test_…` / `sk_test_…`). Sin ellas, el botón de
+  pago muestra "pagos no disponibles".
+- Pedido en estado **procesando** = Culqi no respondió: revisar el cargo en el panel de Culqi antes de activar a mano.
+- Vencimientos y recordatorios (7 días y 1 día antes) necesitan el scheduler:
+  `php artisan schedule:work` (o cron con `schedule:run`) y un servidor de correo (`MAIL_*`).
+
 ---
 
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>

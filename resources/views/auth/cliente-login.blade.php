@@ -8,7 +8,7 @@
         <div class="bg-white rounded-2xl border border-byt-line shadow-xl p-8">
             <div class="text-center mb-6">
                 <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Acceso clientes</h1>
-                <p class="text-sm text-byt-grey mt-1">Descargas SUNAT con tu paquete</p>
+                <p class="text-sm text-byt-grey mt-1">Facturación electrónica y descargas SUNAT</p>
             </div>
 
             @if (session('error'))
@@ -42,6 +42,8 @@
                     Ingresar
                 </button>
             </form>
+
+            <p class="text-center text-sm text-byt-grey mt-6">¿No tienes cuenta? <a href="{{ route('planes') }}" class="text-byt-navy font-semibold underline">Ver planes y registrarme</a></p>
 
             <p class="text-xs text-byt-grey mt-6 text-center">
                 ¿No tienes acceso? <a href="https://wa.me/{{ $whatsapp }}" target="_blank" class="text-byt-blue font-bold">Solicita tu paquete</a>
