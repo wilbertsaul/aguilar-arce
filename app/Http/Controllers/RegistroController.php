@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Cuenta;
 use App\Models\Plan;
 use App\Models\User;
+use App\Services\PruebaGratisService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
+use RuntimeException;
 use Spatie\Permission\Models\Role;
 
 /**
@@ -21,6 +23,8 @@ use Spatie\Permission\Models\Role;
  */
 class RegistroController extends Controller
 {
+    public function __construct(private readonly PruebaGratisService $pruebas) {}
+
     public function planes(): View
     {
         $planes = Plan::facturacion()->where('activo', true)->orderBy('orden')->get();
@@ -28,6 +32,7 @@ class RegistroController extends Controller
         return view('pages.planes-facturacion', [
             'mensuales' => $planes->where('periodicidad', 'mensual')->values(),
             'anuales' => $planes->where('periodicidad', 'anual')->values(),
+            'prueba' => $planes->first(fn (Plan $p) => $p->esPrueba()),
         ]);
     }
 
@@ -61,7 +66,15 @@ class RegistroController extends Controller
             'email.unique' => 'Ya existe una cuenta con este correo. Inicia sesión.',
         ]);
 
-        $user = DB::transaction(function () use ($v) {
+        $esPrueba = $v['plan'] === Plan::SLUG_PRUEBA;
+
+        if ($esPrueba && $this->pruebas->documentoUsado($v['fact_tipo_doc'], $v['fact_num_doc'])) {
+            return back()->withInput($request->except('password', 'password_confirmation'))->withErrors([
+                'fact_num_doc' => 'Ya se usó la prueba gratuita con este DNI/RUC. Elige un plan de pago.',
+            ]);
+        }
+
+        $user = DB::transaction(function () use ($v, $esPrueba) {
             $user = User::create([
                 'name' => $v['name'],
                 'email' => mb_strtolower($v['email']),
@@ -82,6 +95,7 @@ class RegistroController extends Controller
                 'fact_nombre' => $v['fact_nombre'],
                 'fact_direccion' => $v['fact_direccion'] ?? null,
                 'estado' => 'pendiente_pago',
+                'prueba_solicitada' => $esPrueba,
             ]);
 
             $cuenta->usuarios()->attach($user->id, ['rol' => 'dueno']);
@@ -117,6 +131,21 @@ class RegistroController extends Controller
 
         if (! $user->hasVerifiedEmail()) {
             $user->markEmailAsVerified();
+        }
+
+        // Se registró con la prueba gratuita: empieza ahora, con el correo ya verificado.
+        $cuenta = $user->cuenta();
+
+        if ($cuenta?->prueba_solicitada && $user->rolEnCuenta() === 'dueno') {
+            try {
+                $this->pruebas->iniciar($cuenta);
+
+                return redirect()->route('app.inicio')->with('ok', 'Correo verificado. Tu prueba gratuita de '.Plan::DIAS_PRUEBA.' días ya está activa.');
+            } catch (RuntimeException $e) {
+                $cuenta->update(['prueba_solicitada' => false]);
+
+                return redirect()->route('app.plan')->with('error', $e->getMessage().' Elige un plan para continuar.');
+            }
         }
 
         return redirect()->route('app.plan')->with('ok', 'Correo verificado. Ya puedes pagar tu plan.');

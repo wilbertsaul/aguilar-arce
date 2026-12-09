@@ -68,5 +68,32 @@ class PlanFacturacionSeeder extends Seeder
                 ]);
             }
         }
+
+        // Prueba gratuita: sin pago, una vez por DNI/RUC y solo en ambiente beta.
+        Plan::updateOrCreate(['slug' => Plan::SLUG_PRUEBA], [
+            'nombre' => 'Prueba gratuita',
+            'tipo' => Plan::TIPO_FACTURACION,
+            'periodicidad' => Plan::PERIODICIDAD_PRUEBA,
+            'consultas' => 0,
+            'precio' => 0,
+            'beneficios' => [
+                Plan::DIAS_PRUEBA.' días gratis, sin tarjeta',
+                '1 empresa (RUC)',
+                '20 comprobantes de prueba (ambiente beta de SUNAT, sin validez tributaria)',
+                '10 consultas DNI/RUC',
+                '20 descargas de compras',
+            ],
+            'destacado' => false,
+            'orden' => 1,
+            'activo' => true,
+            'max_empresas' => 1,
+            'max_usuarios' => 1,
+            'cupo_comprobantes' => 20,
+            'cupo_consultas_doc' => 10,
+            'cupo_compras' => 20,
+            'permite_lote' => false,
+            'permite_whatsapp' => false,
+            'soporte' => 'Correo',
+        ]);
     }
 }

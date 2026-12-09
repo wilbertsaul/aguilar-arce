@@ -47,12 +47,14 @@ class Comprobante extends Model
         'cli_email', 'op_gravadas', 'op_exoneradas', 'op_inafectas', 'igv', 'total', 'observacion',
         'afectado_id', 'motivo_codigo', 'motivo_descripcion', 'estado', 'sunat_codigo', 'sunat_descripcion',
         'sunat_notas', 'hash', 'nombre_xml', 'xml_path', 'cdr_path', 'intentos', 'enviado_at',
+        'cli_telefono', 'whatsapp_estado', 'whatsapp_numero', 'whatsapp_enviado_at', 'whatsapp_error',
     ];
 
     protected $casts = [
         'fecha_emision' => 'date',
         'fecha_vencimiento' => 'date',
         'enviado_at' => 'datetime',
+        'whatsapp_enviado_at' => 'datetime',
         'op_gravadas' => 'float', 'op_exoneradas' => 'float', 'op_inafectas' => 'float',
         'igv' => 'float', 'total' => 'float',
         'numero' => 'integer', 'intentos' => 'integer',

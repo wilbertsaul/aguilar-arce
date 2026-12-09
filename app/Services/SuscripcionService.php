@@ -64,7 +64,13 @@ class SuscripcionService
     private function activarFacturacion(Cuenta $cuenta, Plan $plan): Suscripcion
     {
         $vigente = $cuenta->suscripcionVigente();
-        $desde = $vigente && $vigente->expira_at->isFuture() ? $vigente->expira_at : now();
+
+        if ($plan->esPrueba() && $vigente) {
+            throw new RuntimeException('La prueba gratuita no se puede activar sobre un plan vigente.');
+        }
+
+        // Al pagar durante la prueba, el plan empieza hoy: los días de prueba no se suman.
+        $desde = $vigente && $vigente->expira_at->isFuture() && ! $vigente->plan?->esPrueba() ? $vigente->expira_at : now();
 
         if ($vigente) {
             $vigente->update([

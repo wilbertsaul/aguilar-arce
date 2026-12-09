@@ -157,6 +157,7 @@ class EmpresaService
         if (! $empresa->puedePasarAProduccion()) {
             throw new RuntimeException(match (true) {
                 $empresa->produccion => 'La empresa ya está en producción.',
+                (bool) $empresa->cuenta?->enPrueba() => 'La prueba gratuita solo permite emitir en beta. Elige un plan de pago para pasar a producción.',
                 $empresa->certificado_prueba => 'Sube el certificado digital real antes de pasar a producción.',
                 $empresa->usaSolDePrueba() => 'Registra tu usuario SOL real antes de pasar a producción (MODDATOS solo sirve en beta).',
                 $empresa->beta_aceptado_at === null => 'Primero emite un comprobante en beta y verifica que SUNAT lo acepte.',

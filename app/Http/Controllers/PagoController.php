@@ -43,6 +43,10 @@ class PagoController extends Controller
             return response()->json(['ok' => false, 'mensaje' => 'El plan solicitado no está disponible.'], 404);
         }
 
+        if ($plan->esPrueba()) {
+            return response()->json(['ok' => false, 'mensaje' => 'La prueba gratuita no se paga: actívala desde Plan y pagos.'], 422);
+        }
+
         $cuenta = null;
 
         if ($plan->esFacturacion()) {

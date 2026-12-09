@@ -4,7 +4,9 @@
             <div>
                 <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Plan y pagos</h1>
                 <p class="text-sm text-byt-grey">
-                    @if ($vigente)
+                    @if ($enPrueba)
+                        Estás en la prueba gratuita hasta el {{ $vigente->expira_at->format('d/m/Y') }}. Elige un plan para seguir emitiendo y pasar a producción; el plan empieza el día que pagas.
+                    @elseif ($vigente)
                         Tu plan vence el {{ $vigente->expira_at->format('d/m/Y') }}. Si renuevas ahora, el nuevo periodo se suma desde esa fecha.
                     @else
                         Elige tu plan y paga con tarjeta o Yape. La renovación es manual.
@@ -28,6 +30,19 @@
             </div>
         @endif
 
+        @if ($pruebaDisponible && $planPrueba && $esDueno && $verificado)
+            <div class="mb-5 rounded-2xl border border-teal-300 bg-teal-50 p-5 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <p class="font-byt font-bold text-lg text-byt-navy">Prueba gratis {{ \App\Models\Plan::DIAS_PRUEBA }} días</p>
+                    <p class="text-sm text-byt-grey">{{ collect($planPrueba->beneficios)->except(0)->implode(' · ') }}.</p>
+                </div>
+                <button type="button" wire:click="empezarPrueba" wire:loading.attr="disabled" class="btn-byt">Empezar prueba gratis</button>
+            </div>
+        @endif
+        @if ($errorPrueba)
+            <div class="mb-4 bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">{{ $errorPrueba }}</div>
+        @endif
+
         <div class="grid md:grid-cols-3 gap-4">
             @foreach ($planes as $p)
                 @php $actual = $vigente && $vigente->plan_id === $p->id; @endphp
@@ -44,13 +59,13 @@
                         <p class="text-xs text-byt-grey mt-3">Solo tarjeta: supera el tope de Yape (S/ 2,000).</p>
                     @endif
                     <button type="button" class="btn-byt w-full mt-4" data-pagar-plan="{{ $p->id }}" @disabled(! $esDueno || ! $verificado || $cuenta->estaSuspendida())>
-                        {{ $actual ? 'Renovar' : ($vigente ? 'Cambiar a este plan' : 'Pagar') }}
+                        {{ $actual ? 'Renovar' : ($vigente && ! $enPrueba ? 'Cambiar a este plan' : 'Pagar') }}
                     </button>
                 </div>
             @endforeach
         </div>
         <p id="pago-estado" class="text-sm text-byt-navy mt-4 min-h-5" role="status"></p>
-        <p class="text-xs text-byt-grey mt-1">Pagos procesados por Culqi. Cambiar de plan aplica el nuevo plan desde hoy y conserva lo que ya usaste este mes.</p>
+        <p class="text-xs text-byt-grey mt-1">Pagos procesados por Culqi. {{ $enPrueba ? 'Al pagar, el plan empieza hoy con sus cupos completos.' : 'Cambiar de plan aplica el nuevo plan desde hoy y conserva lo que ya usaste este mes.' }}</p>
     </div>
 
     <div class="bg-white rounded-2xl border border-byt-line p-6">

@@ -7,8 +7,14 @@
     <div class="max-w-xl mx-auto px-gutter">
         <div class="bg-white rounded-2xl border border-byt-line shadow-xl p-8">
             <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Crear cuenta</h1>
-            <p class="text-sm text-byt-grey mt-1">Plan elegido: <strong class="text-byt-navy">{{ $plan->nombre }} ({{ $plan->periodicidad }}) · {{ $plan->precioFormateado() }}</strong>
-                · <a href="{{ route('planes') }}" class="underline">cambiar</a></p>
+            @if ($plan->esPrueba())
+                <p class="text-sm text-byt-grey mt-1">Plan elegido: <strong class="text-byt-navy">Prueba gratuita · {{ \App\Models\Plan::DIAS_PRUEBA }} días, sin tarjeta</strong>
+                    · <a href="{{ route('planes') }}" class="underline">ver planes</a></p>
+                <p class="text-xs text-byt-grey mt-2">La prueba empieza al verificar tu correo. Emite solo en el ambiente beta de SUNAT (sin validez tributaria) y se usa una vez por DNI/RUC.</p>
+            @else
+                <p class="text-sm text-byt-grey mt-1">Plan elegido: <strong class="text-byt-navy">{{ $plan->nombre }} ({{ $plan->periodicidad }}) · {{ $plan->precioFormateado() }}</strong>
+                    · <a href="{{ route('planes') }}" class="underline">cambiar</a></p>
+            @endif
 
             @if ($errors->any())
                 <div class="mt-4 bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">
@@ -73,7 +79,7 @@
                     Acepto los términos del servicio y el tratamiento de mis datos para la prestación del servicio.
                 </label>
 
-                <button type="submit" class="btn-byt w-full">Crear cuenta y continuar al pago</button>
+                <button type="submit" class="btn-byt w-full">{{ $plan->esPrueba() ? 'Crear cuenta y empezar la prueba' : 'Crear cuenta y continuar al pago' }}</button>
             </form>
 
             <p class="text-center text-sm text-byt-grey mt-6">¿Ya tienes cuenta? <a href="{{ route('cliente.login') }}" class="text-byt-navy font-semibold underline">Inicia sesión</a></p>

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Planes de facturación electrónica · BYT SOLUTION')
-@section('meta_description', 'Emite facturas, boletas y notas de crédito electrónicas a SUNAT y descarga tus compras. Planes Básico, Intermedio y Avanzado.')
+@section('meta_description', 'Emite facturas, boletas y notas de crédito electrónicas a SUNAT y descarga tus compras. Prueba gratis 15 días y planes Básico, Intermedio y Avanzado.')
 
 @section('content')
 <section class="py-14 bg-byt-mist min-h-[70vh]">
@@ -13,6 +13,20 @@
 
         @if (session('error'))
             <div class="max-w-xl mx-auto mb-6 bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700 text-center">{{ session('error') }}</div>
+        @endif
+
+        @if ($prueba)
+            <div class="max-w-4xl mx-auto mb-8 rounded-2xl border border-teal-300 bg-teal-50 p-6 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <p class="font-byt font-extrabold text-xl text-byt-navy">Pruébalo gratis {{ \App\Models\Plan::DIAS_PRUEBA }} días</p>
+                    <p class="text-sm text-byt-grey mt-1">Sin tarjeta. {{ collect($prueba->beneficios)->except(0)->implode(' · ') }}.</p>
+                </div>
+                @auth
+                    <a href="{{ route('app.plan') }}" class="btn-byt whitespace-nowrap">Empezar prueba gratis</a>
+                @else
+                    <a href="{{ route('registro', ['plan' => $prueba->slug]) }}" class="btn-byt whitespace-nowrap">Empezar prueba gratis</a>
+                @endauth
+            </div>
         @endif
 
         <div class="flex justify-center mb-8">

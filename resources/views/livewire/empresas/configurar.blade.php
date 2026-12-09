@@ -148,6 +148,10 @@
             <button type="button" wire:click="guardarSeries" class="btn-byt">Guardar series</button>
         @endif
 
+        @if ($seccion === 'whatsapp')
+            <livewire:empresas.whatsapp :empresa-id="$empresa->id" :key="'whatsapp-'.$empresa->id" />
+        @endif
+
         @if ($seccion === 'revision')
             <ul class="text-sm space-y-1">
                 @foreach (['datos' => 'Datos y RUC activo', 'domicilio' => 'Domicilio fiscal completo', 'certificado' => 'Certificado vigente', 'sol' => 'Clave SOL', 'series' => 'Series activas del ambiente'] as $k => $l)
@@ -173,6 +177,9 @@
             @unless ($empresa->produccion)
                 <div class="border-t border-byt-line pt-4">
                     <p class="text-sm text-byt-grey mb-2">Pasar a producción requiere: configuración completa, certificado y usuario SOL reales, y un comprobante aceptado en beta.</p>
+                    @if ($empresa->cuenta?->enPrueba())
+                        <p class="text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 mb-3">Estás en la prueba gratuita, que solo emite en beta. <a href="{{ route('app.plan') }}" class="underline font-semibold">Elige un plan</a> para pasar a producción.</p>
+                    @endif
                     <button type="button" wire:click="pasarAProduccion" @disabled(! $empresa->puedePasarAProduccion())
                             wire:confirm="Desde ahora los comprobantes se enviarán a SUNAT con validez tributaria. ¿Continuar?" class="btn-byt">Pasar a producción</button>
                 </div>

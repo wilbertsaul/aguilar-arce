@@ -34,8 +34,8 @@ class Emitir extends Component
 
     public string $observacion = '';
 
-    /** @var array{tipo_doc: string, num_doc: string, nombre: string, direccion: string, email: string} */
-    public array $cliente = ['tipo_doc' => '1', 'num_doc' => '', 'nombre' => '', 'direccion' => '', 'email' => ''];
+    /** @var array{tipo_doc: string, num_doc: string, nombre: string, direccion: string, email: string, telefono: string} */
+    public array $cliente = ['tipo_doc' => '1', 'num_doc' => '', 'nombre' => '', 'direccion' => '', 'email' => '', 'telefono' => ''];
 
     public array $items = [];
 
@@ -98,7 +98,7 @@ class Emitir extends Component
         $this->afectado_id = $af->id;
         $this->moneda = $af->moneda;
         $this->cliente = ['tipo_doc' => $af->cli_tipo_doc, 'num_doc' => $af->cli_num_doc, 'nombre' => $af->cli_nombre,
-            'direccion' => (string) $af->cli_direccion, 'email' => (string) $af->cli_email];
+            'direccion' => (string) $af->cli_direccion, 'email' => (string) $af->cli_email, 'telefono' => (string) $af->cli_telefono];
         $this->items = $af->items->map(fn ($i) => [
             'codigo' => (string) $i->codigo, 'descripcion' => $i->descripcion, 'unidad' => $i->unidad,
             'cantidad' => (string) (float) $i->cantidad, 'precio_unitario' => (string) (float) $i->precio_unitario, 'afectacion' => $i->afectacion,
@@ -199,7 +199,7 @@ class Emitir extends Component
         // 1) Clientes ya usados por la empresa: sin costo.
         if ($empresa && ($local = Cliente::where('empresa_id', $empresa->id)->where('num_doc', $num)->first())) {
             $this->cliente = ['tipo_doc' => $local->tipo_doc, 'num_doc' => $local->num_doc, 'nombre' => $local->nombre,
-                'direccion' => (string) $local->direccion, 'email' => (string) $local->email];
+                'direccion' => (string) $local->direccion, 'email' => (string) $local->email, 'telefono' => (string) $local->telefono];
 
             return;
         }
@@ -279,6 +279,7 @@ class Emitir extends Component
             'disponibles' => $cupos->disponible($cuenta, 'comprobantes'),
             'puedeEmitir' => in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true),
             'hayEmpresas' => $cuenta->empresas()->exists(),
+            'whatsappAuto' => ($e = $this->empresa()) && $e->whatsapp_enabled && $e->whatsappVinculado() && $cuenta->permiteWhatsapp(),
         ]);
     }
 }

@@ -31,6 +31,7 @@ class Configurar extends Component
         'sol' => 'Clave SOL',
         'api' => 'API SUNAT',
         'series' => 'Series',
+        'whatsapp' => 'WhatsApp',
         'revision' => 'Revisión',
     ];
 

@@ -53,6 +53,12 @@
                                 <p class="text-xs text-byt-grey mt-1 break-words">{{ $c->sunat_codigo ? $c->sunat_codigo.': ' : '' }}{{ \Illuminate\Support\Str::limit($c->sunat_descripcion, 160) }}</p>
                             @endif
                             @if ($c->sunat_notas)<p class="text-xs text-teal-700 mt-1 break-words">{{ \Illuminate\Support\Str::limit($c->sunat_notas, 160) }}</p>@endif
+                            @if ($c->whatsapp_estado === 'enviado')
+                                <p class="text-xs text-green-700 mt-1 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">done_all</span>
+                                    WhatsApp {{ \App\Services\WhatsApp\Telefono::mostrar($c->whatsapp_numero) }} · {{ $c->whatsapp_enviado_at?->format('d/m H:i') }}</p>
+                            @elseif ($c->whatsapp_estado === 'error')
+                                <p class="text-xs text-red-700 mt-1 break-words">WhatsApp no enviado: {{ \Illuminate\Support\Str::limit($c->whatsapp_error, 120) }}</p>
+                            @endif
                         </td>
                         <td class="py-3 pr-4 text-right whitespace-nowrap space-x-2">
                             @if ($c->xml_path)
@@ -63,11 +69,32 @@
                             @if ($puedeEmitir && $c->esValido() && $c->tipo_doc !== '07')
                                 <a href="{{ route('app.ventas.nueva', ['empresa' => $c->empresa_id, 'afecta' => $c->id]) }}" class="text-byt-grey hover:text-byt-navy">Nota de crédito</a>
                             @endif
+                            @if ($puedeEmitir && $whatsappPlan && $c->esValido() && $c->xml_path && $c->empresa?->whatsappVinculado())
+                                <button type="button" wire:click="abrirWhatsapp({{ $c->id }})" class="text-green-700 font-semibold">WhatsApp</button>
+                            @endif
                             @if ($puedeEmitir && in_array($c->estado, ['error'], true))
                                 <button type="button" wire:click="reenviar({{ $c->id }})" class="text-amber-700 font-semibold">Reenviar</button>
                             @endif
                         </td>
                     </tr>
+                    @if ($whatsappId === $c->id)
+                        <tr wire:key="cpe-wa-{{ $c->id }}" class="bg-green-50/60 border-b border-byt-line/60">
+                            <td colspan="6" class="px-4 py-3">
+                                <div class="flex flex-wrap items-end gap-3">
+                                    <div>
+                                        <label class="byt-label">Enviar {{ $c->numeroCompleto() }} por WhatsApp al celular</label>
+                                        <input wire:model="whatsappTelefono" wire:keydown.enter="enviarWhatsapp" type="tel" inputmode="tel" class="byt-input w-64" placeholder="987 654 321" autofocus>
+                                    </div>
+                                    <button type="button" wire:click="enviarWhatsapp" wire:loading.attr="disabled" class="btn-byt">
+                                        <span wire:loading.remove wire:target="enviarWhatsapp">Enviar PDF</span>
+                                        <span wire:loading wire:target="enviarWhatsapp">Enviando…</span>
+                                    </button>
+                                    <button type="button" wire:click="cerrarWhatsapp" class="text-sm text-byt-grey hover:text-byt-navy">Cancelar</button>
+                                </div>
+                                @if ($whatsappError)<p class="text-sm text-red-700 mt-2">{{ $whatsappError }}</p>@endif
+                            </td>
+                        </tr>
+                    @endif
                 @empty
                     <tr><td colspan="6" class="py-14 text-center">
                         <span class="material-symbols-outlined text-5xl text-byt-grey/40">receipt_long</span>

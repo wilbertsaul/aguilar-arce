@@ -104,7 +104,12 @@
                     @error('cliente.nombre')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
                 <div><label class="byt-label">Correo (opcional)</label><input wire:model="cliente.email" type="email" class="byt-input">
                     @error('cliente.email')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
-                <div class="sm:col-span-2"><label class="byt-label">Dirección (opcional)</label><input wire:model="cliente.direccion" class="byt-input"></div>
+                <div><label class="byt-label">Dirección (opcional)</label><input wire:model="cliente.direccion" class="byt-input"></div>
+                <div><label class="byt-label">Celular (opcional, para WhatsApp)</label>
+                    <input wire:model="cliente.telefono" type="tel" inputmode="tel" class="byt-input" maxlength="20" placeholder="987 654 321">
+                    @error('cliente.telefono')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+                    @if ($whatsappAuto)<p class="text-xs text-byt-grey mt-1">Le enviaremos el PDF por WhatsApp cuando SUNAT acepte el comprobante.</p>@endif
+                </div>
             </div>
         </fieldset>
 

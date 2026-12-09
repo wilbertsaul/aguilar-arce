@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Cuenta;
+use App\Models\Plan;
 use App\Models\Suscripcion;
 use App\Models\SuscripcionCupo;
 
@@ -18,6 +19,15 @@ class CupoService
     public function periodoActual(): string
     {
         return now()->format('Y-m');
+    }
+
+    /**
+     * Clave del periodo de cupos: el mes en curso, salvo en la prueba gratuita,
+     * cuyos cupos valen para toda la prueba aunque cambie el mes.
+     */
+    public function periodoDe(Suscripcion $suscripcion): string
+    {
+        return $suscripcion->plan()->first()?->esPrueba() ? Plan::PERIODICIDAD_PRUEBA : $this->periodoActual();
     }
 
     /**
@@ -50,7 +60,7 @@ class CupoService
 
         SuscripcionCupo::where('suscripcion_id', $suscripcion->id)
             ->where('recurso', $recurso)
-            ->where('periodo', $this->periodoActual())
+            ->where('periodo', $this->periodoDe($suscripcion))
             ->where('usado', '>=', $cantidad)
             ->decrement('usado', $cantidad);
     }
@@ -95,7 +105,7 @@ class CupoService
 
         foreach (array_keys(SuscripcionCupo::RECURSOS) as $recurso) {
             SuscripcionCupo::updateOrCreate(
-                ['suscripcion_id' => $suscripcion->id, 'recurso' => $recurso, 'periodo' => $this->periodoActual()],
+                ['suscripcion_id' => $suscripcion->id, 'recurso' => $recurso, 'periodo' => $this->periodoDe($suscripcion)],
                 ['incluido' => $plan?->cupo($recurso) ?? 0],
             );
         }
@@ -103,7 +113,7 @@ class CupoService
 
     private function fila(Suscripcion $suscripcion, string $recurso): SuscripcionCupo
     {
-        $clave = ['suscripcion_id' => $suscripcion->id, 'recurso' => $recurso, 'periodo' => $this->periodoActual()];
+        $clave = ['suscripcion_id' => $suscripcion->id, 'recurso' => $recurso, 'periodo' => $this->periodoDe($suscripcion)];
 
         // Primer uso del mes: se crea con el cupo del plan. insertOrIgnore evita
         // duplicados si dos peticiones llegan a la vez.

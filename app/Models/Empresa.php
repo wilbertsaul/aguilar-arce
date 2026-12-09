@@ -26,7 +26,7 @@ class Empresa extends Model
         'certificado_path', 'certificado_clave', 'certificado_titular', 'certificado_vence_at', 'certificado_prueba',
         'api_client_id', 'api_client_secret',
         'produccion', 'produccion_at', 'beta_aceptado_at',
-        'whatsapp_enabled', 'whatsapp_session',
+        'whatsapp_enabled', 'whatsapp_session', 'whatsapp_numero', 'whatsapp_vinculado_at',
     ];
 
     protected $hidden = ['sol_clave', 'sol2_clave', 'certificado_clave', 'api_client_id', 'api_client_secret', 'certificado_path'];
@@ -44,7 +44,14 @@ class Empresa extends Model
         'produccion' => 'boolean',
         'certificado_prueba' => 'boolean',
         'whatsapp_enabled' => 'boolean',
+        'whatsapp_vinculado_at' => 'datetime',
     ];
+
+    /** Tiene su número de WhatsApp vinculado (sesión WAHA activa al último control). */
+    public function whatsappVinculado(): bool
+    {
+        return filled($this->whatsapp_session) && $this->whatsapp_vinculado_at !== null;
+    }
 
     public function cuenta(): BelongsTo
     {
@@ -131,12 +138,15 @@ class Empresa extends Model
         return ! in_array(false, $this->pasos(), true);
     }
 
-    /** Producción solo después de una emisión aceptada en beta y con certificado real. */
+    /**
+     * Producción solo después de una emisión aceptada en beta, con certificado
+     * y SOL reales, y con un plan de pago (la prueba gratuita es solo beta).
+     */
     public function puedePasarAProduccion(): bool
     {
         return ! $this->produccion && $this->listaParaEmitir()
             && $this->beta_aceptado_at !== null && ! $this->certificado_prueba
-            && ! $this->usaSolDePrueba();
+            && ! $this->usaSolDePrueba() && ! $this->cuenta?->enPrueba();
     }
 
     /**

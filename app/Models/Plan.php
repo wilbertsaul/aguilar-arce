@@ -19,6 +19,13 @@ class Plan extends Model
     public const TIPO_DESCARGAS = 'descargas';
     public const TIPO_FACTURACION = 'facturacion';
 
+    /** Prueba gratuita: no se paga ni se renueva; solo se emite en beta. */
+    public const PERIODICIDAD_PRUEBA = 'prueba';
+
+    public const SLUG_PRUEBA = 'fact-prueba';
+
+    public const DIAS_PRUEBA = 15;
+
     protected $casts = [
         'beneficios' => 'array',
         'destacado' => 'boolean',
@@ -59,9 +66,18 @@ class Plan extends Model
         };
     }
 
+    public function esPrueba(): bool
+    {
+        return $this->periodicidad === self::PERIODICIDAD_PRUEBA;
+    }
+
     public function diasVigencia(): int
     {
-        return $this->periodicidad === 'anual' ? 365 : 30;
+        return match ($this->periodicidad) {
+            'anual' => 365,
+            self::PERIODICIDAD_PRUEBA => self::DIAS_PRUEBA,
+            default => 30,
+        };
     }
 
     public function suscripciones(): HasMany

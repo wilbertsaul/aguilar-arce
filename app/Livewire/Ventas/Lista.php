@@ -6,6 +6,8 @@ use App\Jobs\EnviarComprobante;
 use App\Livewire\Empresas\Concerns\ResuelveCuenta;
 use App\Models\Comprobante;
 use App\Models\Cuenta;
+use App\Services\WhatsApp\EnvioWhatsApp;
+use App\Services\WhatsApp\WahaClient;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -79,15 +81,69 @@ class Lista extends Component
         $this->mensaje = $c->numeroCompleto().' se volvió a poner en cola de envío.';
     }
 
+    /** Comprobante con el formulario de WhatsApp abierto. */
+    public ?int $whatsappId = null;
+
+    public string $whatsappTelefono = '';
+
+    public ?string $whatsappError = null;
+
+    public function abrirWhatsapp(int $id): void
+    {
+        $c = $this->consulta()->whereKey($id)->first();
+
+        if (! $c) {
+            return;
+        }
+
+        $this->whatsappId = $c->id;
+        $this->whatsappTelefono = (string) ($c->whatsapp_numero ?: $c->cli_telefono ?: $c->cliente?->telefono);
+        $this->whatsappError = null;
+    }
+
+    public function cerrarWhatsapp(): void
+    {
+        $this->reset(['whatsappId', 'whatsappTelefono', 'whatsappError']);
+    }
+
+    public function enviarWhatsapp(EnvioWhatsApp $envio): void
+    {
+        abort_unless(in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true), 403);
+
+        // Siempre dentro de las empresas de la cuenta: el id del navegador no basta.
+        $c = $this->whatsappId ? $this->consulta()->whereKey($this->whatsappId)->first() : null;
+
+        if (! $c) {
+            $this->cerrarWhatsapp();
+
+            return;
+        }
+
+        $r = $envio->enviar($c, $this->whatsappTelefono);
+
+        if (! $r['ok']) {
+            $this->whatsappError = $r['mensaje'];
+
+            return;
+        }
+
+        $this->cerrarWhatsapp();
+        $this->mensaje = $r['mensaje'];
+    }
+
     public function render()
     {
-        $comprobantes = $this->consulta()->with('empresa:id,ruc,razon_social')->latest('id')->paginate(25);
+        $comprobantes = $this->consulta()
+            ->with('empresa:id,cuenta_id,ruc,razon_social,whatsapp_session,whatsapp_vinculado_at')
+            ->latest('id')->paginate(25);
+        $cuenta = $this->cuenta();
 
         return view('livewire.ventas.lista', [
             'comprobantes' => $comprobantes,
-            'empresas' => $this->cuenta()->empresas()->orderBy('razon_social')->get(['id', 'razon_social']),
+            'empresas' => $cuenta->empresas()->orderBy('razon_social')->get(['id', 'razon_social']),
             'enCurso' => $comprobantes->contains(fn ($c) => in_array($c->estado, ['pendiente', 'enviado'], true)),
             'puedeEmitir' => in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true),
+            'whatsappPlan' => WahaClient::configurado() && $cuenta->permiteWhatsapp(),
         ]);
     }
 }

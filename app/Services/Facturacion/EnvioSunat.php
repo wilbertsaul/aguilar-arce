@@ -2,6 +2,7 @@
 
 namespace App\Services\Facturacion;
 
+use App\Jobs\EnviarComprobanteWhatsapp;
 use App\Models\Comprobante;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -98,6 +99,12 @@ class EnvioSunat
         // La primera emisión aceptada en beta habilita el paso a producción.
         if ($c->ambiente === 'beta' && $c->esValido() && $empresa->beta_aceptado_at === null) {
             $empresa->forceFill(['beta_aceptado_at' => now()])->save();
+        }
+
+        // Envío automático por WhatsApp si se indicó el celular del cliente.
+        if ($c->esValido() && filled($c->cli_telefono) && $c->whatsapp_estado === null
+            && $empresa->whatsapp_enabled && $empresa->whatsappVinculado() && $empresa->cuenta?->permiteWhatsapp()) {
+            EnviarComprobanteWhatsapp::dispatch($c->id);
         }
 
         return $c;

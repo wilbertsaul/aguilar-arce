@@ -9,6 +9,7 @@ use App\Models\Empresa;
 use App\Models\Serie;
 use App\Models\User;
 use App\Services\CupoService;
+use App\Services\WhatsApp\Telefono;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -85,6 +86,7 @@ class EmisionService
                 'cli_nombre' => $d['cliente']['nombre'],
                 'cli_direccion' => $d['cliente']['direccion'] ?? null,
                 'cli_email' => $d['cliente']['email'] ?? null,
+                'cli_telefono' => $d['cliente']['telefono'] ?? null,
                 'op_gravadas' => $totales['op_gravadas'],
                 'op_exoneradas' => $totales['op_exoneradas'],
                 'op_inafectas' => $totales['op_inafectas'],
@@ -136,6 +138,11 @@ class EmisionService
             $this->fallar('empresa', 'La empresa aún no está lista para emitir. Completa su configuración.');
         }
 
+        // Defensa adicional: la prueba gratuita nunca emite con validez tributaria.
+        if ($empresa->produccion && $empresa->cuenta?->enPrueba()) {
+            $this->fallar('empresa', 'La prueba gratuita solo permite emitir en beta. Elige un plan de pago.');
+        }
+
         $v = validator($d, [
             'tipo_doc' => ['required', 'in:01,03,07'],
             'serie' => ['required', 'string', 'size:4'],
@@ -149,6 +156,7 @@ class EmisionService
             'cliente.nombre' => ['required', 'string', 'max:250'],
             'cliente.direccion' => ['nullable', 'string', 'max:250'],
             'cliente.email' => ['nullable', 'email', 'max:150'],
+            'cliente.telefono' => ['nullable', 'string', 'max:20'],
             'items' => ['required', 'array', 'min:1', 'max:'.self::MAX_ITEMS],
             'items.*.descripcion' => ['required', 'string', 'max:500'],
             'items.*.codigo' => ['nullable', 'string', 'max:30'],
@@ -172,6 +180,14 @@ class EmisionService
 
         $v['cliente']['num_doc'] = strtoupper(trim($v['cliente']['num_doc']));
         $v['cliente']['nombre'] = mb_strtoupper(trim($v['cliente']['nombre']));
+
+        // Celular para WhatsApp: se guarda normalizado (con código de país).
+        if (filled($v['cliente']['telefono'] ?? null)) {
+            $v['cliente']['telefono'] = Telefono::normalizar($v['cliente']['telefono'])
+                ?? $this->fallar('cliente.telefono', 'El celular del cliente no es válido.');
+        } else {
+            $v['cliente']['telefono'] = null;
+        }
         $v['cuotas'] = $v['forma_pago'] === 'credito' ? array_values($v['cuotas'] ?? []) : [];
         $v['items'] = array_values($v['items']);
 
@@ -208,7 +224,7 @@ class EmisionService
             // El cliente y la moneda son los del comprobante; los motivos totales repiten sus ítems.
             $v['cliente'] = [
                 'tipo_doc' => $afectado->cli_tipo_doc, 'num_doc' => $afectado->cli_num_doc, 'nombre' => $afectado->cli_nombre,
-                'direccion' => $afectado->cli_direccion, 'email' => $afectado->cli_email,
+                'direccion' => $afectado->cli_direccion, 'email' => $afectado->cli_email, 'telefono' => $afectado->cli_telefono,
             ];
             $v['moneda'] = $afectado->moneda;
             $v['forma_pago'] = 'contado';
@@ -271,6 +287,7 @@ class EmisionService
                 'nombre' => $cliente['nombre'],
                 'direccion' => $cliente['direccion'] ?? null,
                 'email' => $cliente['email'] ?? null,
+                'telefono' => $cliente['telefono'] ?? null,
             ], fn ($x) => filled($x)),
         );
     }

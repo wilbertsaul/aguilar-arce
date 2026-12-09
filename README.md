@@ -107,6 +107,24 @@ Diseño completo en `docs/diseno-facturacion.md`.
 - La primera emisión aceptada en beta marca la empresa como lista para pasar a producción.
 - Pendiente (fase 4b): catálogo de productos, resumen diario y comunicación de baja, envío por correo/WhatsApp.
 
+## Sistema de facturación: prueba gratuita
+
+- Plan `fact-prueba` (lo crea `PlanFacturacionSeeder`): 15 días, 1 empresa, 1 usuario, 20 comprobantes, 10 consultas DNI/RUC y 20 descargas de compras. Los cupos valen para toda la prueba, aunque cambie el mes.
+- Se elige en `/planes` ("Empezar prueba gratis") y empieza al verificar el correo. Una cuenta que aún no tuvo plan también puede empezarla desde `/app/plan`.
+- Solo emite en beta: con la prueba vigente la empresa no puede pasar a producción.
+- Una prueba por DNI/RUC de facturación (`pruebas_gratis` guarda un hash del documento y sobrevive al borrado de la cuenta). El RUC de la empresa ya es único en todo el sistema.
+- No se paga ni se renueva. Al pagar un plan durante la prueba, el plan empieza ese día con sus cupos completos.
+
+## Sistema de facturación: envío por WhatsApp
+
+Cada empresa vincula su propio número escaneando un QR (Empresas → Configurar → WhatsApp). Usa un servidor [WAHA](https://waha.devlike.pro) propio de este proyecto: una sesión por empresa.
+
+- Configuración: `WHATSAPP_BASE_URL` y `WHATSAPP_API_KEY` en `.env` (vacíos = función desactivada). `WHATSAPP_POR_MINUTO` limita los mensajes por empresa.
+- Solo para planes con `permite_whatsapp` (Intermedio y Avanzado; no la prueba gratuita).
+- Envío manual: botón **WhatsApp** en Ventas, para comprobantes aceptados.
+- Envío automático: al aceptarse un comprobante con celular del cliente, si la empresa tiene activo el envío automático (job `EnviarComprobanteWhatsapp`, necesita `queue:work`).
+- Las pruebas simulan WAHA con `Http::fake`; no se conectan a ningún servidor.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

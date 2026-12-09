@@ -19,8 +19,10 @@ class Cuenta extends Model
 
     protected $fillable = [
         'owner_user_id', 'nombre', 'fact_tipo_doc', 'fact_num_doc', 'fact_nombre',
-        'fact_direccion', 'estado',
+        'fact_direccion', 'estado', 'prueba_solicitada',
     ];
+
+    protected $casts = ['prueba_solicitada' => 'boolean'];
 
     public function owner(): BelongsTo
     {
@@ -80,6 +82,18 @@ class Cuenta extends Model
     public function soloLectura(): bool
     {
         return $this->estaSuspendida() || $this->suscripcionVigente() === null;
+    }
+
+    /** Su plan vigente es la prueba gratuita (solo beta, cupos reducidos). */
+    public function enPrueba(): bool
+    {
+        return (bool) $this->suscripcionVigente()?->plan?->esPrueba();
+    }
+
+    /** Su plan vigente incluye el envío de comprobantes por WhatsApp. */
+    public function permiteWhatsapp(): bool
+    {
+        return ! $this->estaSuspendida() && (bool) $this->suscripcionVigente()?->plan?->permite_whatsapp;
     }
 
     public function documentoFacturacion(): string
