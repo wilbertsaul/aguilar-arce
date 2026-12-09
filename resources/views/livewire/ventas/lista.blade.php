@@ -9,9 +9,12 @@
                 <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Ventas</h1>
                 <p class="text-sm text-byt-grey">Comprobantes emitidos y su estado en SUNAT.</p>
             </div>
-            @if ($puedeEmitir)
-                <a href="{{ route('app.ventas.nueva', array_filter(['empresa' => $empresa])) }}" class="btn-byt">Emitir comprobante</a>
-            @endif
+            <div class="flex flex-wrap items-center gap-3">
+                <a href="{{ route('app.ventas.anulaciones', array_filter(['empresa' => $empresa])) }}" class="btn-byt-outline">Anulaciones</a>
+                @if ($puedeEmitir)
+                    <a href="{{ route('app.ventas.nueva', array_filter(['empresa' => $empresa])) }}" class="btn-byt">Emitir comprobante</a>
+                @endif
+            </div>
         </div>
 
         @if ($mensaje)<p class="mt-4 text-sm bg-slate-50 border border-slate-200 text-slate-700 rounded-xl p-3">{{ $mensaje }}</p>@endif
@@ -63,6 +66,12 @@
                                     <p class="text-xs text-byt-grey mt-1">{{ $an->tipoNombre() }} {{ $an->referencia }} · {{ $an->motivo }}</p>
                                 @endif
                             @endif
+                            @if ($c->correo_estado === 'enviado')
+                                <p class="text-xs text-green-700 mt-1 flex items-center gap-1 break-all"><span class="material-symbols-outlined text-[14px]">mail</span>
+                                    {{ $c->correo_email }} · {{ $c->correo_enviado_at?->format('d/m H:i') }}</p>
+                            @elseif ($c->correo_estado === 'error')
+                                <p class="text-xs text-red-700 mt-1 break-words">Correo no enviado: {{ \Illuminate\Support\Str::limit($c->correo_error, 120) }}</p>
+                            @endif
                             @if ($c->whatsapp_estado === 'enviado')
                                 <p class="text-xs text-green-700 mt-1 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">done_all</span>
                                     WhatsApp {{ \App\Services\WhatsApp\Telefono::mostrar($c->whatsapp_numero) }} · {{ $c->whatsapp_enviado_at?->format('d/m H:i') }}</p>
@@ -79,6 +88,9 @@
                             @if ($puedeEmitir && $c->esValido() && $c->tipo_doc !== '07')
                                 <a href="{{ route('app.ventas.nueva', ['empresa' => $c->empresa_id, 'afecta' => $c->id]) }}" class="text-byt-grey hover:text-byt-navy">Nota de crédito</a>
                             @endif
+                            @if ($puedeEmitir && $c->esValido() && $c->xml_path)
+                                <button type="button" wire:click="abrirCorreo({{ $c->id }})" class="text-byt-navy font-semibold">Correo</button>
+                            @endif
                             @if ($puedeEmitir && $whatsappPlan && $c->esValido() && $c->xml_path && $c->empresa?->whatsappVinculado())
                                 <button type="button" wire:click="abrirWhatsapp({{ $c->id }})" class="text-green-700 font-semibold">WhatsApp</button>
                             @endif
@@ -91,6 +103,24 @@
                             @endif
                         </td>
                     </tr>
+                    @if ($correoId === $c->id)
+                        <tr wire:key="cpe-mail-{{ $c->id }}" class="bg-byt-mist/60 border-b border-byt-line/60">
+                            <td colspan="6" class="px-4 py-3">
+                                <div class="flex flex-wrap items-end gap-3">
+                                    <div>
+                                        <label class="byt-label">Enviar {{ $c->numeroCompleto() }} (PDF, XML{{ $c->cdr_path ? ' y CDR' : '' }}) al correo</label>
+                                        <input wire:model="correoEmail" wire:keydown.enter="enviarCorreo" type="email" class="byt-input w-72" maxlength="150" placeholder="cliente@correo.com" autofocus>
+                                    </div>
+                                    <button type="button" wire:click="enviarCorreo" wire:loading.attr="disabled" class="btn-byt">
+                                        <span wire:loading.remove wire:target="enviarCorreo">Enviar</span>
+                                        <span wire:loading wire:target="enviarCorreo">Enviando…</span>
+                                    </button>
+                                    <button type="button" wire:click="cerrarCorreo" class="text-sm text-byt-grey hover:text-byt-navy">Cancelar</button>
+                                </div>
+                                @if ($correoError)<p class="text-sm text-red-700 mt-2">{{ $correoError }}</p>@endif
+                            </td>
+                        </tr>
+                    @endif
                     @if ($anularId === $c->id)
                         <tr wire:key="cpe-an-{{ $c->id }}" class="bg-red-50/60 border-b border-byt-line/60">
                             <td colspan="6" class="px-4 py-3">

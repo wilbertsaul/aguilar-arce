@@ -39,6 +39,11 @@ class SunatOperacion extends Model
         return $this->belongsTo(Comprobante::class);
     }
 
+    public function usuario(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
     public function enCurso(): bool
     {
         return in_array($this->estado, self::EN_CURSO, true);

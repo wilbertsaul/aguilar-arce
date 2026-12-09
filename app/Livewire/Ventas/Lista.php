@@ -8,6 +8,7 @@ use App\Models\Comprobante;
 use App\Models\Cuenta;
 use App\Models\SunatOperacion;
 use App\Services\Facturacion\AnulacionService;
+use App\Services\Facturacion\EnvioCorreo;
 use App\Services\WhatsApp\EnvioWhatsApp;
 use App\Services\WhatsApp\WahaClient;
 use Livewire\Attributes\Url;
@@ -94,6 +95,7 @@ class Lista extends Component
     public function abrirWhatsapp(int $id): void
     {
         $this->cerrarAnular();
+        $this->cerrarCorreo();
         $c = $this->consulta()->whereKey($id)->first();
 
         if (! $c) {
@@ -135,6 +137,57 @@ class Lista extends Component
         $this->mensaje = $r['mensaje'];
     }
 
+    /** Comprobante con el formulario de correo abierto. */
+    public ?int $correoId = null;
+
+    public string $correoEmail = '';
+
+    public ?string $correoError = null;
+
+    public function abrirCorreo(int $id): void
+    {
+        $c = $this->consulta()->whereKey($id)->first();
+
+        if (! $c) {
+            return;
+        }
+
+        $this->cerrarWhatsapp();
+        $this->cerrarAnular();
+        $this->correoId = $c->id;
+        $this->correoEmail = (string) ($c->correo_email ?: $c->cli_email ?: $c->cliente?->email);
+        $this->correoError = null;
+    }
+
+    public function cerrarCorreo(): void
+    {
+        $this->reset(['correoId', 'correoEmail', 'correoError']);
+    }
+
+    public function enviarCorreo(EnvioCorreo $envio): void
+    {
+        abort_unless(in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true), 403);
+
+        $c = $this->correoId ? $this->consulta()->whereKey($this->correoId)->first() : null;
+
+        if (! $c) {
+            $this->cerrarCorreo();
+
+            return;
+        }
+
+        $r = $envio->enviar($c, $this->correoEmail);
+
+        if (! $r['ok']) {
+            $this->correoError = $r['mensaje'];
+
+            return;
+        }
+
+        $this->cerrarCorreo();
+        $this->mensaje = $r['mensaje'];
+    }
+
     /** Comprobante con el formulario de anulación abierto. */
     public ?int $anularId = null;
 
@@ -145,6 +198,7 @@ class Lista extends Component
     public function abrirAnular(int $id): void
     {
         $this->cerrarWhatsapp();
+        $this->cerrarCorreo();
         $this->anularId = $this->consulta()->whereKey($id)->value('id');
         $this->reset(['anularMotivo', 'anularError']);
     }

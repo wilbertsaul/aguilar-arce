@@ -2,6 +2,7 @@
 
 namespace App\Services\Facturacion;
 
+use App\Jobs\EnviarComprobanteCorreo;
 use App\Jobs\EnviarComprobanteWhatsapp;
 use App\Models\Comprobante;
 use Illuminate\Support\Facades\Cache;
@@ -105,6 +106,11 @@ class EnvioSunat
         if ($c->esValido() && filled($c->cli_telefono) && $c->whatsapp_estado === null
             && $empresa->whatsapp_enabled && $empresa->whatsappVinculado() && $empresa->cuenta?->permiteWhatsapp()) {
             EnviarComprobanteWhatsapp::dispatch($c->id);
+        }
+
+        // Envío automático por correo si se indicó el correo del cliente.
+        if ($c->esValido() && filled($c->cli_email) && $c->correo_estado === null) {
+            EnviarComprobanteCorreo::dispatch($c->id);
         }
 
         return $c;

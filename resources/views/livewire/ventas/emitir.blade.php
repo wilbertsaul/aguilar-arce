@@ -103,7 +103,8 @@
                     <input wire:model="cliente.nombre" class="byt-input" placeholder="{{ $cliente['tipo_doc'] === '0' ? 'CLIENTES VARIOS' : '' }}">
                     @error('cliente.nombre')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
                 <div><label class="byt-label">Correo (opcional)</label><input wire:model="cliente.email" type="email" class="byt-input">
-                    @error('cliente.email')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+                    @error('cliente.email')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+                    <p class="text-xs text-byt-grey mt-1">Le enviaremos el PDF y el XML cuando SUNAT acepte el comprobante.</p></div>
                 <div><label class="byt-label">Dirección (opcional)</label><input wire:model="cliente.direccion" class="byt-input"></div>
                 <div><label class="byt-label">Celular (opcional, para WhatsApp)</label>
                     <input wire:model="cliente.telefono" type="tel" inputmode="tel" class="byt-input" maxlength="20" placeholder="987 654 321">

@@ -107,6 +107,10 @@ Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(functi
     Route::get('/empresas/{empresa}', [AppCuentaController::class, 'empresa'])->whereNumber('empresa')->name('empresas.configurar');
     Route::get('/ventas', [AppCuentaController::class, 'ventas'])->name('ventas');
     Route::get('/ventas/nueva', [AppCuentaController::class, 'nuevaVenta'])->name('ventas.nueva');
+    Route::get('/ventas/anulaciones', [AppCuentaController::class, 'anulaciones'])->name('ventas.anulaciones');
+    Route::get('/ventas/anulaciones/{operacion}/{tipo}', \App\Http\Controllers\AnulacionArchivoController::class)
+        ->whereNumber('operacion')->whereIn('tipo', ['xml', 'cdr'])
+        ->middleware('throttle:60,1')->name('ventas.anulaciones.archivo');
     Route::get('/clientes', [AppCuentaController::class, 'clientes'])->name('clientes');
     Route::get('/productos', [AppCuentaController::class, 'productos'])->name('productos');
     Route::get('/equipo', [AppCuentaController::class, 'equipo'])->name('equipo');
