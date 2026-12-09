@@ -211,8 +211,7 @@ class Configurar extends Component
             return;
         }
 
-        // Credenciales públicas de SUNAT para el ambiente beta (homologación).
-        $empresa->update(['sol_usuario' => 'MODDATOS', 'sol_clave' => 'moddatos']);
+        $empresa->usarSolDePrueba();
         $this->listo('Se configuró el usuario SOL de pruebas de SUNAT (MODDATOS). Solo sirve en beta.');
     }
 

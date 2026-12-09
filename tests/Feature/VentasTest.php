@@ -10,6 +10,7 @@ use App\Models\Empresa;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\CupoService;
+use App\Services\DocumentoLookupService;
 use App\Services\Facturacion\CalculoVenta;
 use App\Services\Facturacion\CertificadoService;
 use App\Services\Facturacion\EmisionService;
@@ -23,6 +24,7 @@ use Greenter\Model\Response\Error;
 use Greenter\See;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -311,6 +313,78 @@ class VentasTest extends TestCase
         $otraCuenta = Cuenta::create(['owner_user_id' => $otro->id, 'nombre' => 'Y', 'fact_tipo_doc' => '1', 'fact_num_doc' => '87654321', 'fact_nombre' => 'Y']);
         $otraCuenta->usuarios()->attach($otro->id, ['rol' => 'dueno']);
         $this->actingAs($otro)->get(route('app.ventas.archivo', [$c->id, 'xml']))->assertNotFound();
+    }
+
+    /**
+     * Simula json.pe (nunca se llama de verdad). $respuestas se devuelven en orden;
+     * $llamadas = cuántas veces se espera que se consulte.
+     */
+    private function simularJsonpe(int $llamadas, array ...$respuestas): void
+    {
+        $this->partialMock(DocumentoLookupService::class, function ($m) use ($llamadas, $respuestas) {
+            $m->shouldReceive('isConfigured')->andReturn(true);
+            $m->shouldReceive('consultarApi')->times($llamadas)->andReturn(...$respuestas);
+        });
+    }
+
+    private function consultasDisponibles(): int
+    {
+        return app(CupoService::class)->disponible($this->cuenta, 'consultas_doc');
+    }
+
+    private function buscar(string $documento)
+    {
+        return Livewire::actingAs($this->dueno())->test(Emitir::class, ['cuenta' => $this->cuenta])
+            ->set('cliente.num_doc', $documento)->call('buscarCliente');
+    }
+
+    public function test_consulta_dni_gasta_un_credito_y_la_segunda_vez_sale_de_la_cache(): void
+    {
+        $this->simularJsonpe(1, ['ok' => true, 'nombre' => 'PEREZ QUISPE JUAN', 'datos' => ['direccion' => 'JR. LIMA 1']]);
+
+        $this->buscar('44556677')->assertHasNoErrors()->assertSet('cliente.nombre', 'PEREZ QUISPE JUAN');
+        $this->assertSame(4, $this->consultasDisponibles());
+
+        // Misma búsqueda: sale de la caché compartida, json.pe no se vuelve a llamar.
+        $this->buscar('44556677')->assertSet('cliente.nombre', 'PEREZ QUISPE JUAN')->assertSet('cliente.direccion', 'JR. LIMA 1');
+        $this->assertSame(4, $this->consultasDisponibles());
+    }
+
+    public function test_cliente_ya_usado_por_la_empresa_no_consulta(): void
+    {
+        $this->simularJsonpe(0);
+        $this->emitir(['cliente' => ['tipo_doc' => '1', 'num_doc' => '12345678', 'nombre' => 'Juan Pérez', 'email' => 'juan@example.test']]);
+
+        $this->buscar('12345678')->assertSet('cliente.nombre', 'JUAN PÉREZ')->assertSet('cliente.email', 'juan@example.test');
+        $this->assertSame(5, $this->consultasDisponibles());
+    }
+
+    public function test_documento_inexistente_se_recuerda_y_no_vuelve_a_gastar(): void
+    {
+        $this->simularJsonpe(1, ['ok' => false, 'motivo' => 'no_encontrado']);
+
+        $this->buscar('11112222')->assertHasErrors('cliente.num_doc');
+        $this->assertSame(4, $this->consultasDisponibles());
+
+        $this->buscar('11112222')->assertHasErrors('cliente.num_doc');
+        $this->assertSame(4, $this->consultasDisponibles());
+
+        // Pasado el plazo se puede volver a consultar (y volvería a cobrar).
+        $this->assertTrue(Cache::has('doc-no-encontrado:'.hash('sha256', 'DNI:11112222')));
+        $this->travel(config('consultas.ttl_no_encontrado_dias') + 1)->days();
+        $this->assertFalse(Cache::has('doc-no-encontrado:'.hash('sha256', 'DNI:11112222')));
+    }
+
+    public function test_si_jsonpe_no_responde_se_devuelve_el_credito_y_no_se_recuerda(): void
+    {
+        $this->simularJsonpe(2, ['ok' => false, 'motivo' => 'error_red'], ['ok' => true, 'nombre' => 'ROJAS ANA', 'datos' => []]);
+
+        $this->buscar('55667788')->assertHasErrors('cliente.num_doc');
+        $this->assertSame(5, $this->consultasDisponibles());
+
+        // El reintento sí consulta (el error de red no se guarda como "no encontrado").
+        $this->buscar('55667788')->assertSet('cliente.nombre', 'ROJAS ANA');
+        $this->assertSame(4, $this->consultasDisponibles());
     }
 
     public function test_emitir_desde_la_pantalla_y_listar(): void

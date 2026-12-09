@@ -139,6 +139,19 @@ class Empresa extends Model
             && ! $this->usaSolDePrueba();
     }
 
+    /**
+     * Configura el usuario SOL público de SUNAT para beta (homologación).
+     * No es un secreto: SUNAT lo publica y solo funciona en beta.
+     */
+    public function usarSolDePrueba(): void
+    {
+        if ($this->produccion) {
+            throw new \RuntimeException('El usuario SOL de prueba solo funciona en beta.');
+        }
+
+        $this->update(['sol_usuario' => 'MODDATOS', 'sol_clave' => 'moddatos']);
+    }
+
     /** MODDATOS es el usuario SOL público de SUNAT para beta; no existe en producción. */
     public function usaSolDePrueba(): bool
     {

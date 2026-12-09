@@ -17,6 +17,9 @@ return [
 
     'ttl_dias' => (int) env('CONSULTAS_TTL_DIAS', 30),
 
+    // Días que se recuerda un DNI/RUC inexistente, para no pagar de nuevo su consulta.
+    'ttl_no_encontrado_dias' => (int) env('CONSULTAS_TTL_NO_ENCONTRADO_DIAS', 7),
+
     /*
     | Límites del simulador público. Una consulta resuelta desde caché no
     | consume cupo ni créditos: solo las consultas nuevas cuentan.
