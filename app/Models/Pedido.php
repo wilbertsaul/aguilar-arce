@@ -50,6 +50,12 @@ class Pedido extends Model
         return $this->belongsTo(Plan::class);
     }
 
+    /** Comprobante de BYT SOLUTION por este cobro. */
+    public function comprobante(): BelongsTo
+    {
+        return $this->belongsTo(Comprobante::class);
+    }
+
     public function scopeEstado($query, string $estado)
     {
         return $query->where('estado', $estado);

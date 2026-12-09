@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\EmitirComprobanteByt;
 use App\Models\Pedido;
 use App\Models\Plan;
 use App\Models\User;
@@ -221,5 +222,10 @@ class PagoController extends Controller
         });
 
         $pedido->refresh();
+
+        // Comprobante de BYT SOLUTION: aparte de la activación, nunca la bloquea.
+        if ($pedido->estado === 'pagado' && $pedido->comprobante_estado === 'pendiente') {
+            EmitirComprobanteByt::dispatch($pedido->id);
+        }
     }
 }

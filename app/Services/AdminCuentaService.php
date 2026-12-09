@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\EmitirComprobanteByt;
 use App\Models\Cuenta;
 use App\Models\Pedido;
 use App\Models\Plan;
@@ -71,6 +72,13 @@ class AdminCuentaService
         });
 
         $this->registrar('activó el plan '.$plan->nombre.' a', $cuenta, $admin, ['monto' => $monto]);
+
+        if ($monto > 0) {
+            $pedido = Pedido::where('suscripcion_id', $suscripcion->id)->where('metodo', 'manual')->latest('id')->first();
+            if ($pedido) {
+                EmitirComprobanteByt::dispatch($pedido->id);
+            }
+        }
 
         return $suscripcion;
     }

@@ -4,7 +4,10 @@ namespace App\Filament\Resources\Pedidos;
 
 use App\Filament\Resources\Pedidos\Pages\ListPedidos;
 use App\Models\Pedido;
+use App\Services\Facturacion\ComprobanteByt;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -34,7 +37,7 @@ class PedidoResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['cuenta:id,nombre', 'user:id,email', 'plan:id,nombre,tipo']);
+        return parent::getEloquentQuery()->with(['cuenta:id,nombre', 'user:id,email', 'plan:id,nombre,tipo', 'comprobante:id,serie,numero,estado']);
     }
 
     public static function table(Table $table): Table
@@ -55,12 +58,38 @@ class PedidoResource extends Resource
                         'fallido' => 'danger',
                         default => 'warning',
                     }),
-                TextColumn::make('comprobante_estado')->label('Comprobante BYT')->badge()->placeholder('—'),
+                TextColumn::make('comprobante_estado')->label('Comprobante BYT')->badge()->placeholder('—')
+                    ->color(fn ($state) => match ($state) {
+                        'emitido' => 'success',
+                        'error' => 'danger',
+                        'pendiente', 'emitiendo' => 'warning',
+                        default => 'gray',
+                    })
+                    ->description(fn (Pedido $r) => $r->comprobante ? $r->comprobante->serie.'-'.$r->comprobante->numero.' · '.$r->comprobante->estado : null),
                 TextColumn::make('referencia')->label('Referencia')->limit(24)->searchable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('notas')->label('Notas')->limit(40)->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('created_at', 'desc')
+            ->recordActions([
+                Action::make('emitirComprobante')
+                    ->label(fn (Pedido $r) => $r->comprobante_estado === 'error' ? 'Reintentar comprobante' : 'Emitir comprobante')
+                    ->icon('heroicon-o-document-check')
+                    ->visible(fn (Pedido $r) => $r->estado === 'pagado' && ! $r->comprobante_id
+                        && in_array($r->comprobante_estado, ['pendiente', 'error'], true) && app(ComprobanteByt::class)->activo())
+                    ->requiresConfirmation()
+                    ->action(function (Pedido $r) {
+                        $resultado = app(ComprobanteByt::class)->emitir($r);
+                        $r->refresh();
+                        $aviso = Notification::make()->title($resultado === 'emitido'
+                            ? 'Comprobante emitido: se envía a SUNAT en segundo plano'
+                            : 'No se emitió ('.$resultado.')');
+                        ($resultado === 'emitido' ? $aviso->success() : $aviso->danger()->body($r->notas))->send();
+                    }),
+            ])
             ->filters([
+                SelectFilter::make('comprobante_estado')->label('Comprobante BYT')->options([
+                    'pendiente' => 'Pendiente', 'emitido' => 'Emitido', 'error' => 'Error', 'no_aplica' => 'No aplica',
+                ]),
                 SelectFilter::make('estado')->label('Estado')->options(self::ESTADOS),
                 SelectFilter::make('metodo')->label('Medio')->options(['tarjeta' => 'Tarjeta', 'yape' => 'Yape', 'manual' => 'Manual']),
             ]);

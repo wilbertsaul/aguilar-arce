@@ -18,3 +18,6 @@ Schedule::command('facturacion:reintentar')->everyTenMinutes()->withoutOverlappi
 
 // Facturación: tickets de anulaciones (bajas y resúmenes) que SUNAT aún procesa.
 Schedule::command('facturacion:tickets')->everyTenMinutes()->withoutOverlapping();
+
+// Comprobante de BYT SOLUTION por pagos de planes (si la función está activa).
+Schedule::command('byt:comprobantes')->hourly()->withoutOverlapping();
