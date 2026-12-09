@@ -662,6 +662,120 @@
         box-shadow: 0 0 0 3px rgba(30, 79, 163, 0.14);
     }
 
+    select.byt-input {
+        appearance: none;
+        -webkit-appearance: none;
+        cursor: pointer;
+        padding-right: 2.5rem;
+        text-overflow: ellipsis;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23163a73' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 0.85rem center;
+        background-size: 1rem;
+    }
+
+    select.byt-input:hover {
+        border-color: #9fb0c4;
+    }
+
+    select.byt-input option {
+        color: #163a73;
+        background: #ffffff;
+    }
+
+    /* Lista desplegable con estilo propio (Chrome/Edge 135+). En otros
+       navegadores se mantiene la lista nativa con el campo ya estilizado. */
+    @supports (appearance: base-select) {
+        select.byt-input,
+        select.byt-input::picker(select) {
+            appearance: base-select;
+        }
+
+        select.byt-input {
+            display: flex;
+            align-items: center;
+        }
+
+        /* La flecha ya va como imagen de fondo; se oculta la del navegador. */
+        select.byt-input::picker-icon {
+            display: none;
+        }
+
+        select.byt-input:open {
+            border-color: #1e4fa3;
+            box-shadow: 0 0 0 3px rgba(30, 79, 163, 0.14);
+        }
+
+        select.byt-input::picker(select) {
+            margin-top: 6px;
+            padding: 0.35rem;
+            max-height: 18rem;
+            overflow-y: auto;
+            background: #ffffff;
+            border: 1px solid #c9d1d9;
+            border-radius: 0.8rem;
+            box-shadow: 0 12px 32px rgba(22, 58, 115, 0.16), 0 2px 6px rgba(22, 58, 115, 0.08);
+            opacity: 0;
+            transform: translateY(-4px);
+            transition: opacity 0.14s ease, transform 0.14s ease, overlay 0.14s allow-discrete, display 0.14s allow-discrete;
+        }
+
+        select.byt-input:open::picker(select) {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        @starting-style {
+            select.byt-input:open::picker(select) {
+                opacity: 0;
+                transform: translateY(-4px);
+            }
+        }
+
+        select.byt-input option {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.55rem 0.75rem;
+            border-radius: 0.55rem;
+            font-size: 14px;
+            color: #163a73;
+            background: transparent;
+            cursor: pointer;
+            transition: background-color 0.12s ease;
+        }
+
+        select.byt-input option:hover,
+        select.byt-input option:focus-visible {
+            background: #f4f6f9;
+            outline: none;
+        }
+
+        select.byt-input option:checked {
+            background: #e8eef8;
+            color: #1e4fa3;
+            font-weight: 600;
+        }
+
+        select.byt-input option::checkmark {
+            order: 1;
+            margin-left: auto;
+            color: #1e4fa3;
+        }
+
+        select.byt-input option:disabled {
+            color: #9aa5b1;
+            cursor: not-allowed;
+        }
+    }
+
+    .byt-input:disabled,
+    fieldset:disabled .byt-input {
+        background-color: #f4f6f9;
+        color: #5e6b78;
+        cursor: not-allowed;
+    }
+
     .byt-eyebrow {
         font-family: var(--font-byt);
         font-size: 11px;

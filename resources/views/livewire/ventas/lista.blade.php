@@ -34,8 +34,8 @@
     </div>
 
     <div class="bg-white rounded-2xl border border-byt-line overflow-x-auto">
-        <table class="w-full text-sm min-w-[860px]">
-            <thead class="text-left text-byt-grey border-b border-byt-line">
+        <table class="w-full text-sm min-w-[720px]">
+            <thead class="text-left text-xs uppercase tracking-wide text-byt-grey bg-byt-mist border-b border-byt-line">
                 <tr><th class="py-3 px-4">Fecha</th><th class="pr-3">Comprobante</th><th class="pr-3">Cliente</th><th class="pr-3 text-right">Total</th><th class="pr-3">SUNAT</th><th class="pr-4 text-right">Archivos</th></tr>
             </thead>
             <tbody>
@@ -69,7 +69,17 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-8 text-center text-byt-grey">No hay comprobantes.</td></tr>
+                    <tr><td colspan="6" class="py-14 text-center">
+                        <span class="material-symbols-outlined text-5xl text-byt-grey/40">receipt_long</span>
+                        @if ($tipo !== '' || $estado !== '' || trim($buscar) !== '' || $empresa)
+                            <p class="mt-2 font-semibold text-byt-navy">Ningún comprobante coincide con los filtros.</p>
+                            <button type="button" wire:click="$set('tipo', ''); $set('estado', ''); $set('buscar', ''); $set('empresa', null)" class="mt-3 text-sm text-byt-blue font-semibold">Quitar filtros</button>
+                        @else
+                            <p class="mt-2 font-semibold text-byt-navy">Aún no has emitido comprobantes.</p>
+                            <p class="text-sm text-byt-grey">Cuando emitas una boleta o factura aparecerá aquí con su estado en SUNAT.</p>
+                            @if ($puedeEmitir)<a href="{{ route('app.ventas.nueva') }}" class="btn-byt mt-4 inline-flex">Emitir comprobante</a>@endif
+                        @endif
+                    </td></tr>
                 @endforelse
             </tbody>
         </table>

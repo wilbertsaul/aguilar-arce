@@ -14,14 +14,23 @@
             </picture>
         </a>
 
+        @php
+            $navActivo = 'text-navy border-b-2 border-teal-accent pb-1 transition-colors';
+            $navNormal = 'text-on-surface-variant hover:text-navy transition-colors pb-1';
+            $enlacesNav = [
+                ['url' => route('home'), 'texto' => 'Inicio', 'activo' => request()->routeIs('home')],
+                ['url' => route('home').'#servicios', 'texto' => 'Servicios', 'activo' => false],
+                ['url' => route('facturador'), 'texto' => 'Facturador', 'activo' => request()->routeIs('facturador')],
+                ['url' => route('paquetes'), 'texto' => 'Paquetes', 'activo' => request()->routeIs('paquetes')],
+                ['url' => route('descarga-sunat'), 'texto' => 'Descargas SUNAT', 'activo' => request()->routeIs('descarga-sunat*')],
+                ['url' => route('home').'#recursos', 'texto' => 'Recursos', 'activo' => false],
+                ['url' => route('home').'#contacto', 'texto' => 'Contacto', 'activo' => false],
+            ];
+        @endphp
         <nav class="hidden lg:flex items-center gap-7 font-title text-sm font-semibold">
-            <a href="{{ route('home') }}" class="text-navy border-b-2 border-teal-accent pb-1 transition-colors">Inicio</a>
-            <a href="{{ route('home') }}#servicios" class="text-on-surface-variant hover:text-navy transition-colors pb-1">Servicios</a>
-            <a href="{{ route('facturador') }}" class="text-on-surface-variant hover:text-navy transition-colors pb-1">Facturador</a>
-            <a href="{{ route('paquetes') }}" class="text-on-surface-variant hover:text-navy transition-colors pb-1">Paquetes</a>
-            <a href="{{ route('descarga-sunat') }}" class="text-on-surface-variant hover:text-navy transition-colors pb-1">Descargas SUNAT</a>
-            <a href="{{ route('home') }}#recursos" class="text-on-surface-variant hover:text-navy transition-colors pb-1">Recursos</a>
-            <a href="{{ route('home') }}#contacto" class="text-on-surface-variant hover:text-navy transition-colors pb-1">Contacto</a>
+            @foreach ($enlacesNav as $enlace)
+                <a href="{{ $enlace['url'] }}" class="{{ $enlace['activo'] ? $navActivo : $navNormal }}" @if ($enlace['activo']) aria-current="page" @endif>{{ $enlace['texto'] }}</a>
+            @endforeach
         </nav>
 
         <div class="flex items-center gap-3 shrink-0">
@@ -29,7 +38,7 @@
                 $usuarioNav = auth()->user();
                 $cuentaUrl = $usuarioNav ? ($usuarioNav->cuenta() ? route('app.inicio') : route('cliente.panel')) : route('cliente.login');
             @endphp
-            <a href="{{ $cuentaUrl }}" class="hidden sm:inline-flex items-center gap-1.5 text-sm font-title font-semibold text-navy hover:text-teal-deep transition-colors" aria-label="{{ $usuarioNav ? 'Mi cuenta' : 'Iniciar sesión' }}">
+            <a href="{{ $cuentaUrl }}" class="hidden sm:inline-flex items-center gap-1.5 text-sm font-title font-semibold text-navy hover:text-teal-deep transition-colors {{ request()->routeIs('app.*', 'cliente.*') ? 'border-b-2 border-teal-accent pb-1' : '' }}" aria-label="{{ $usuarioNav ? 'Mi cuenta' : 'Iniciar sesión' }}">
                 <span class="material-symbols-outlined text-[18px]">{{ $usuarioNav ? 'account_circle' : 'login' }}</span>
                 {{ $usuarioNav ? 'Mi cuenta' : 'Iniciar sesión' }}
             </a>

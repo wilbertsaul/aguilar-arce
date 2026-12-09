@@ -113,9 +113,9 @@
         <fieldset class="space-y-2" @disabled($itemsFijos)>
             <legend class="font-semibold text-byt-navy text-sm">Detalle @if ($itemsFijos)<span class="font-normal text-byt-grey">(este motivo repite todo el comprobante)</span>@endif</legend>
             <div class="overflow-x-auto">
-                <table class="w-full text-sm min-w-[760px]">
-                    <thead class="text-left text-byt-grey border-b border-byt-line">
-                        <tr><th class="py-2 pr-2">Descripción</th><th class="pr-2 w-36">Unidad</th><th class="pr-2 w-24">Cantidad</th><th class="pr-2 w-32">Precio (con IGV)</th><th class="pr-2 w-32">IGV</th><th class="pr-2 w-28 text-right">Importe</th><th></th></tr>
+                <table class="w-full text-sm min-w-[720px] table-fixed">
+                    <thead class="text-left text-xs uppercase tracking-wide text-byt-grey border-b border-byt-line">
+                        <tr><th class="py-2 pr-2 min-w-[220px]">Descripción</th><th class="pr-2 w-32">Unidad</th><th class="pr-2 w-20">Cant.</th><th class="pr-2 w-28">Precio c/IGV</th><th class="pr-2 w-32">Afectación</th><th class="pr-2 w-24 text-right">Importe</th><th class="w-8"></th></tr>
                     </thead>
                     <tbody>
                         @foreach ($items as $i => $item)
