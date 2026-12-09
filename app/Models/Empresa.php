@@ -63,6 +63,16 @@ class Empresa extends Model
         return $this->hasMany(Serie::class);
     }
 
+    public function clientes(): HasMany
+    {
+        return $this->hasMany(Cliente::class);
+    }
+
+    public function productos(): HasMany
+    {
+        return $this->hasMany(Producto::class);
+    }
+
     public function nombreVisible(): string
     {
         return $this->nombre_comercial ?: $this->razon_social;

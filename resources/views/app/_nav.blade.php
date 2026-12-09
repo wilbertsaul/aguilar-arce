@@ -2,6 +2,8 @@
     $items = [
         ['ruta' => 'app.inicio', 'icono' => 'dashboard', 'texto' => 'Inicio'],
         ['ruta' => 'app.ventas', 'icono' => 'receipt_long', 'texto' => 'Ventas', 'activa' => 'app.ventas*'],
+        ['ruta' => 'app.clientes', 'icono' => 'group', 'texto' => 'Clientes'],
+        ['ruta' => 'app.productos', 'icono' => 'inventory_2', 'texto' => 'Productos'],
         ['ruta' => 'app.empresas', 'icono' => 'apartment', 'texto' => 'Empresas', 'activa' => 'app.empresas*'],
         ['ruta' => 'app.plan', 'icono' => 'workspace_premium', 'texto' => 'Plan y pagos'],
     ];

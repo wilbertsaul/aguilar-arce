@@ -2,11 +2,13 @@
 
 namespace App\Livewire\Ventas;
 
+use App\Livewire\Catalogo\Productos;
 use App\Livewire\Empresas\Concerns\ResuelveCuenta;
 use App\Models\Cliente;
 use App\Models\Comprobante;
 use App\Models\Cuenta;
 use App\Models\Empresa;
+use App\Models\Producto;
 use App\Services\CupoService;
 use App\Services\Facturacion\CalculoVenta;
 use App\Services\Facturacion\ConsultaDocumento;
@@ -172,6 +174,61 @@ class Emitir extends Component
         $this->items = array_values($this->items);
     }
 
+    /** Texto con que el producto aparece en la lista: con código delante si lo tiene. */
+    public static function etiquetaProducto(Producto $p): string
+    {
+        return filled($p->codigo) ? $p->codigo.' · '.$p->descripcion : $p->descripcion;
+    }
+
+    /** Al elegir un producto del catálogo en la descripción, completa el resto de la línea. */
+    public function updatedItems($valor, $clave): void
+    {
+        if (! preg_match('/^(\d+)\.descripcion$/', (string) $clave, $m) || ! isset($this->items[(int) $m[1]])) {
+            return;
+        }
+
+        $texto = trim((string) $valor);
+        $empresa = $this->empresa();
+
+        if ($texto === '' || ! $empresa) {
+            return;
+        }
+
+        $i = (int) $m[1];
+        $catalogo = $this->productosActivos($empresa);
+        $producto = $catalogo
+            ->first(fn (Producto $p) => self::etiquetaProducto($p) === $texto || mb_strtolower($p->descripcion) === mb_strtolower($texto));
+
+        if (! $producto) {
+            // Se cambió la descripción de un producto elegido: su código ya no corresponde.
+            $codigo = $this->items[$i]['codigo'] ?? '';
+            if (filled($codigo) && $catalogo->contains('codigo', $codigo)) {
+                $this->items[$i]['codigo'] = '';
+            }
+
+            return;
+        }
+
+        $this->items[$i]['codigo'] = (string) $producto->codigo;
+        $this->items[$i]['descripcion'] = $producto->descripcion;
+        $this->items[$i]['unidad'] = $producto->unidad;
+        $this->items[$i]['afectacion'] = $producto->afectacion;
+
+        if ($producto->moneda === $this->moneda) {
+            $this->items[$i]['precio_unitario'] = (string) round($producto->precio, 4);
+        } else {
+            $this->aviso = 'El precio de '.$producto->descripcion.' está en '.($producto->moneda === 'USD' ? 'dólares' : 'soles').'; escríbelo en la moneda del comprobante.';
+        }
+    }
+
+    private function productosActivos(?Empresa $empresa)
+    {
+        return $empresa
+            ? $empresa->productos()->where('activo', true)->orderBy('descripcion')->limit(Productos::MAX)
+                ->get(['id', 'codigo', 'descripcion', 'unidad', 'moneda', 'precio', 'afectacion'])
+            : collect();
+    }
+
     public function agregarCuota(): void
     {
         $this->cuotas[] = ['monto' => '', 'fecha_pago' => now()->addDays(30 * (count($this->cuotas) + 1))->format('Y-m-d')];
@@ -279,6 +336,7 @@ class Emitir extends Component
             'disponibles' => $cupos->disponible($cuenta, 'comprobantes'),
             'puedeEmitir' => in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true),
             'hayEmpresas' => $cuenta->empresas()->exists(),
+            'productos' => $this->productosActivos($this->empresa()),
             'whatsappAuto' => ($e = $this->empresa()) && $e->whatsapp_enabled && $e->whatsappVinculado() && $cuenta->permiteWhatsapp(),
         ]);
     }

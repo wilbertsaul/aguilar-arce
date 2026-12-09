@@ -125,7 +125,9 @@
                     <tbody>
                         @foreach ($items as $i => $item)
                             <tr wire:key="item-{{ $i }}" class="border-b border-byt-line/60 align-top">
-                                <td class="py-2 pr-2"><input wire:model.blur="items.{{ $i }}.descripcion" class="byt-input !py-1.5" maxlength="500">
+                                <td class="py-2 pr-2"><input wire:model.live.debounce.500ms="items.{{ $i }}.descripcion" class="byt-input !py-1.5" maxlength="500"
+                                        @if ($productos->isNotEmpty()) list="productos-catalogo" placeholder="Escribe o elige un producto" @endif autocomplete="off">
+                                    @if (filled($item['codigo'] ?? ''))<p class="text-[11px] text-byt-grey mt-0.5">Código {{ $item['codigo'] }}</p>@endif
                                     @error('items.'.$i.'.descripcion')<p class="text-xs text-red-600">{{ $message }}</p>@enderror</td>
                                 <td class="pr-2 py-2"><select wire:model="items.{{ $i }}.unidad" class="byt-input !py-1.5">
                                     @foreach (\App\Models\ComprobanteItem::UNIDADES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></td>
@@ -142,7 +144,19 @@
                     </tbody>
                 </table>
             </div>
-            @unless ($itemsFijos)<button type="button" wire:click="agregarItem" class="text-sm text-byt-navy font-semibold">+ Agregar ítem</button>@endunless
+            @if ($productos->isNotEmpty())
+                <datalist id="productos-catalogo">
+                    @foreach ($productos as $p)
+                        <option value="{{ \App\Livewire\Ventas\Emitir::etiquetaProducto($p) }}">{{ $p->simboloMoneda() }} {{ number_format($p->precio, 2) }}</option>
+                    @endforeach
+                </datalist>
+            @endif
+            <div class="flex flex-wrap items-center gap-4">
+                @unless ($itemsFijos)<button type="button" wire:click="agregarItem" class="text-sm text-byt-navy font-semibold">+ Agregar ítem</button>@endunless
+                @if ($empresa && $productos->isEmpty() && ! $esNota)
+                    <a href="{{ route('app.productos', ['empresa' => $empresa->id]) }}" class="text-sm text-byt-grey hover:text-byt-navy">Arma tu catálogo de productos para no escribirlos cada vez</a>
+                @endif
+            </div>
         </fieldset>
 
         <div class="grid sm:grid-cols-2 gap-6">

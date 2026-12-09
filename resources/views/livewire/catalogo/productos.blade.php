@@ -1,0 +1,93 @@
+<div class="space-y-6">
+    <div class="bg-white rounded-2xl border border-byt-line p-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Productos</h1>
+                <p class="text-sm text-byt-grey">Productos y servicios que vendes. Al emitir, los eliges y se llenan el precio y el IGV.</p>
+            </div>
+            @if ($puedeEditar && $empresas->isNotEmpty() && $editando === null)
+                <button type="button" wire:click="nuevo" class="btn-byt">Nuevo producto</button>
+            @endif
+        </div>
+
+        @if ($mensaje)<p class="mt-4 text-sm bg-slate-50 border border-slate-200 text-slate-700 rounded-xl p-3">{{ $mensaje }}</p>@endif
+
+        @if ($empresas->isEmpty())
+            <p class="mt-4 text-sm text-byt-grey">Primero registra una empresa en <a href="{{ route('app.empresas') }}" class="underline text-byt-navy">Empresas</a>.</p>
+        @else
+            <div class="grid sm:grid-cols-4 gap-3 mt-5 items-center">
+                <select wire:model.live="empresa" class="byt-input" @if ($empresas->count() === 1) disabled @endif>
+                    @foreach ($empresas as $e)<option value="{{ $e->id }}">{{ $e->razon_social }}</option>@endforeach
+                </select>
+                <input wire:model.live.debounce.400ms="buscar" class="byt-input sm:col-span-2" placeholder="Buscar por código o descripción">
+                <label class="flex items-center gap-2 text-sm text-byt-navy"><input type="checkbox" wire:model.live="inactivos" class="h-4 w-4 accent-byt-navy">Ver desactivados</label>
+            </div>
+        @endif
+    </div>
+
+    @if ($editando !== null)
+        <form wire:submit="guardar" class="bg-white rounded-2xl border border-byt-line p-6 space-y-4">
+            <h2 class="font-semibold text-byt-navy">{{ $editando ? 'Editar producto' : 'Nuevo producto' }}</h2>
+            <div class="grid sm:grid-cols-[180px_1fr] gap-4">
+                <div><label class="byt-label">Código (opcional)</label><input wire:model="form.codigo" class="byt-input" maxlength="30" autocomplete="off">
+                    @error('form.codigo')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+                <div><label class="byt-label">Descripción</label><input wire:model="form.descripcion" class="byt-input" maxlength="500">
+                    @error('form.descripcion')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+            </div>
+            <div class="grid sm:grid-cols-4 gap-4">
+                <div><label class="byt-label">Unidad</label>
+                    <select wire:model="form.unidad" class="byt-input">
+                        @foreach (\App\Models\ComprobanteItem::UNIDADES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach
+                    </select></div>
+                <div><label class="byt-label">Moneda</label>
+                    <select wire:model="form.moneda" class="byt-input"><option value="PEN">Soles</option><option value="USD">Dólares</option></select></div>
+                <div><label class="byt-label">Precio con IGV</label><input wire:model="form.precio" type="number" step="0.0001" min="0" class="byt-input">
+                    @error('form.precio')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+                <div><label class="byt-label">Afectación</label>
+                    <select wire:model="form.afectacion" class="byt-input">
+                        @foreach (\App\Models\ComprobanteItem::AFECTACIONES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach
+                    </select></div>
+            </div>
+            <div class="flex gap-2">
+                <button type="submit" class="btn-byt">Guardar</button>
+                <button type="button" wire:click="cerrar" class="btn-byt-outline">Cancelar</button>
+            </div>
+        </form>
+    @endif
+
+    @if ($empresas->isNotEmpty())
+        <div class="bg-white rounded-2xl border border-byt-line overflow-x-auto">
+            <table class="w-full text-sm min-w-[640px]">
+                <thead class="text-left text-xs uppercase tracking-wide text-byt-grey bg-byt-mist border-b border-byt-line">
+                    <tr><th class="py-3 px-4">Producto</th><th class="pr-3">Unidad</th><th class="pr-3">Afectación</th><th class="pr-3 text-right">Precio c/IGV</th><th class="pr-4"></th></tr>
+                </thead>
+                <tbody>
+                    @forelse ($productos as $p)
+                        <tr wire:key="prod-{{ $p->id }}" class="border-b border-byt-line/60 align-top">
+                            <td class="py-3 px-4"><p class="font-semibold text-byt-navy">{{ $p->descripcion }}</p>
+                                @if ($p->codigo)<p class="text-xs text-byt-grey">{{ $p->codigo }}</p>@endif</td>
+                            <td class="py-3 pr-3">{{ \App\Models\ComprobanteItem::UNIDADES[$p->unidad] ?? $p->unidad }}</td>
+                            <td class="py-3 pr-3">{{ \App\Models\ComprobanteItem::AFECTACIONES[$p->afectacion] ?? $p->afectacion }}</td>
+                            <td class="py-3 pr-3 text-right whitespace-nowrap">{{ $p->simboloMoneda() }} {{ number_format($p->precio, 2) }}</td>
+                            <td class="py-3 pr-4 text-right whitespace-nowrap space-x-2">
+                                @if ($puedeEditar)
+                                    <button type="button" wire:click="editar({{ $p->id }})" class="text-byt-navy font-semibold">Editar</button>
+                                    <button type="button" wire:click="alternar({{ $p->id }})" class="text-byt-grey hover:text-byt-navy">{{ $p->activo ? 'Desactivar' : 'Activar' }}</button>
+                                    <button type="button" wire:click="eliminar({{ $p->id }})" wire:confirm="¿Eliminar {{ $p->descripcion }}?" class="text-red-700">Eliminar</button>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="py-10 text-center text-byt-grey">
+                            @if (trim($buscar) !== '') Ningún producto coincide con la búsqueda.
+                            @elseif ($inactivos) No hay productos desactivados.
+                            @else Aún no hay productos. @if ($puedeEditar)<button type="button" wire:click="nuevo" class="underline text-byt-navy">Agrega el primero</button>.@endif
+                            @endif
+                        </td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        {{ $productos->links() }}
+    @endif
+</div>
