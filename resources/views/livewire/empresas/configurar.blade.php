@@ -94,7 +94,7 @@
         @endif
 
         @if ($seccion === 'sol')
-            <p class="text-sm text-byt-grey">Los comprobantes, resúmenes y bajas se envían con el <strong>usuario secundario</strong>, que debe tener en SUNAT el perfil de envío de comprobantes (SEE - Del Contribuyente). Si no registras secundario, se usa el principal.</p>
+            <p class="text-sm text-byt-grey">Los comprobantes, resúmenes y bajas se envían con el <strong>usuario secundario</strong>, que debe tener en SUNAT el perfil de envío de comprobantes (SEE - Del Contribuyente). El principal nunca se usa para enviar (solo para Compras). En beta puedes usar el usuario de pruebas MODDATOS sin secundario.</p>
             <div class="grid sm:grid-cols-2 gap-4">
                 <div><label class="byt-label">Usuario SOL principal</label><input wire:model="sol_usuario" class="byt-input" autocomplete="off">
                     @error('sol_usuario')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>

@@ -228,12 +228,15 @@ class Configurar extends Component
         $this->validate([
             'sol_usuario' => ['required', 'alpha_num', 'max:30'],
             'sol_clave' => [Rule::requiredIf(! $empresa->tieneSol() || $this->sol_usuario !== $empresa->sol_usuario), 'nullable', 'string', 'max:100'],
-            'sol2_usuario' => ['nullable', 'alpha_num', 'max:30', 'different:sol_usuario'],
+            // Los comprobantes se envían solo con el secundario; sin él únicamente vale MODDATOS en beta.
+            'sol2_usuario' => [Rule::requiredIf($this->sol_usuario !== 'MODDATOS'), 'nullable', 'alpha_num', 'max:30', 'different:sol_usuario', Rule::notIn(['MODDATOS'])],
             'sol2_clave' => [Rule::requiredIf(filled($this->sol2_usuario) && (! $empresa->tieneSolSecundario() || $this->sol2_usuario !== $empresa->sol2_usuario)), 'nullable', 'string', 'max:100'],
         ], [
             'sol_clave.required' => 'Ingresa la clave SOL.',
             'sol2_clave.required' => 'Ingresa la clave del usuario secundario.',
             'sol2_usuario.different' => 'El usuario secundario debe ser distinto del principal.',
+            'sol2_usuario.required' => 'Ingresa el usuario secundario: es el que envía los comprobantes a SUNAT.',
+            'sol2_usuario.not_in' => 'MODDATOS va en el usuario principal y solo sirve en beta.',
         ]);
 
         $cambios = ['sol_usuario' => $this->sol_usuario, 'sol2_usuario' => $this->sol2_usuario ?: null];

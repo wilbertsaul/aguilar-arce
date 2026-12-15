@@ -45,6 +45,11 @@ class ComprasTest extends TestCase
 
     private bool $jsonpeFalla = false;
 
+    /** Usuario SOL con el que se listó en SIRE y se descargó de json.pe. */
+    private array $usuariosSire = [];
+
+    private array $usuariosDescarga = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -58,12 +63,17 @@ class ComprasTest extends TestCase
         ];
 
         $this->mock(SireRceService::class, function (MockInterface $m) {
-            $m->shouldReceive('getPropuestaComprobantes')->andReturnUsing(fn () => $this->propuesta);
+            $m->shouldReceive('getPropuestaComprobantes')->andReturnUsing(function ($credencial) {
+                $this->usuariosSire[] = $credencial->sol_usuario;
+
+                return $this->propuesta;
+            });
         });
         $this->mock(JsonPeClientService::class, function (MockInterface $m) {
             $m->shouldReceive('isConfigured')->andReturn(true);
-            $m->shouldReceive('descargarXml')->andReturnUsing(function () {
+            $m->shouldReceive('descargarXml')->andReturnUsing(function (string $ruc, string $solUser) {
                 $this->llamadasJsonpe++;
+                $this->usuariosDescarga[] = $solUser;
                 if ($this->jsonpeFalla) {
                     throw new \RuntimeException('json.pe: comprobante no encontrado');
                 }
@@ -113,6 +123,18 @@ class ComprasTest extends TestCase
         $this->assertSame('123', $lote->items()->where('serie', 'F001')->value('correlativo'));
         $this->assertSame(0, $this->llamadasJsonpe);
         $this->assertSame(2, app(CupoService::class)->disponible($this->cuenta, 'compras'));
+    }
+
+    public function test_compras_usa_el_usuario_principal_y_nunca_el_secundario(): void
+    {
+        $this->empresa->update(['sol2_usuario' => 'EMISOR1', 'sol2_clave' => 'clave-emisor']);
+
+        $item = $this->listar()->items()->where('serie', 'F001')->first();
+        app(ComprasService::class)->descargar($item);
+
+        $this->assertSame('ok', $item->fresh()->estado);
+        $this->assertSame(['USUARIO1'], array_values(array_unique($this->usuariosSire)));
+        $this->assertSame(['USUARIO1'], $this->usuariosDescarga);
     }
 
     public function test_volver_a_listar_agrega_nuevos_y_conserva_descargados(): void

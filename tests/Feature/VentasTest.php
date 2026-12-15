@@ -216,6 +216,27 @@ class VentasTest extends TestCase
         $this->assertSame('error', $this->enviar($c)->estado);
     }
 
+    public function test_error_http_de_sunat_no_se_marca_como_aceptado(): void
+    {
+        $c = $this->emitir();
+        $this->simularSunat(error: ['HTTP', 'Service Unavailable']);
+
+        $c = $this->enviar($c);
+        $this->assertSame('error', $c->estado);
+        $this->assertFalse($c->esValido());
+    }
+
+    public function test_solo_codigos_numericos_pueden_ser_aceptados(): void
+    {
+        $this->assertSame('aceptado', \App\Services\Facturacion\RespuestaSunat::estado('0'));
+        $this->assertSame('aceptado', \App\Services\Facturacion\RespuestaSunat::estado('0000'));
+        $this->assertSame('observado', \App\Services\Facturacion\RespuestaSunat::estado('4252'));
+        $this->assertSame('rechazado', \App\Services\Facturacion\RespuestaSunat::estado('2017'));
+        foreach (['HTTP', 'soap-env:Client', 'RED', '-1', ''] as $codigo) {
+            $this->assertSame('error', \App\Services\Facturacion\RespuestaSunat::estado($codigo), $codigo);
+        }
+    }
+
     public function test_factura_necesita_ruc_valido_del_cliente(): void
     {
         $this->fallaCon('cliente.num_doc', fn () => $this->emitir(['tipo_doc' => '01', 'serie' => 'FP01']));

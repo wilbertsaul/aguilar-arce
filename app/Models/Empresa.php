@@ -119,6 +119,20 @@ class Empresa extends Model
         return filled($this->sol2_usuario) && filled($this->sol2_clave);
     }
 
+    /**
+     * Hay usuario para enviar a SUNAT: solo el secundario (el del perfil de
+     * envío SEE). La única excepción es MODDATOS en beta.
+     */
+    public function tieneSolParaEnvio(): bool
+    {
+        return $this->usaModdatosEnBeta() ? $this->tieneSol() : $this->tieneSolSecundario();
+    }
+
+    public function usaModdatosEnBeta(): bool
+    {
+        return ! $this->produccion && $this->usaSolDePrueba();
+    }
+
     public function tieneDomicilio(): bool
     {
         return filled($this->direccion) && preg_match('/^\d{6}$/', (string) $this->ubigeo) === 1
@@ -164,7 +178,7 @@ class Empresa extends Model
             'datos' => filled($this->razon_social) && $this->rucActivo(),
             'domicilio' => $this->tieneDomicilio(),
             'certificado' => $this->certificadoVigente(),
-            'sol' => $this->tieneSol(),
+            'sol' => $this->tieneSol() && $this->tieneSolParaEnvio(),
             'series' => $this->series()->where('ambiente', $this->ambiente())->where('activa', true)->exists(),
         ];
     }

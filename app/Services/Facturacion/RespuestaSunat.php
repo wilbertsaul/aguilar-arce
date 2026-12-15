@@ -6,14 +6,16 @@ namespace App\Services\Facturacion;
 class RespuestaSunat
 {
     /**
-     * 0 aceptado; 4000+ observaciones (válido); 98/99, 0100-0999 o vacío:
-     * error (se reintenta); 1000-3999: rechazado (el comprobante no vale).
+     * 0 aceptado; 4000+ observaciones (válido); 98/99, 0100-0999, vacío o no
+     * numérico (p. ej. "HTTP" de un error HTTP de SUNAT): error (se reintenta);
+     * 1000-3999: rechazado (el comprobante no vale).
      */
     public static function estado(?string $codigo): string
     {
         $codigo = trim((string) $codigo);
 
-        if ($codigo === '') {
+        // Solo un código numérico puede significar "aceptado": (int) "HTTP" sería 0.
+        if ($codigo === '' || ! ctype_digit($codigo)) {
             return 'error';
         }
 

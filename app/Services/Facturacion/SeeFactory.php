@@ -36,24 +36,27 @@ class SeeFactory
     }
 
     /**
-     * Comprobantes, resúmenes y bajas salen con el usuario secundario de SUNAT
-     * (el que tiene el perfil de envío SEE) cuando está registrado; si no, con
-     * el principal. En beta con MODDATOS se usa siempre MODDATOS, porque beta
-     * no reconoce usuarios reales. $secundario se conserva por compatibilidad:
-     * todas las operaciones usan el mismo usuario.
+     * Comprobantes, resúmenes y bajas salen solo con el usuario secundario de
+     * SUNAT (el que tiene el perfil de envío SEE); el principal nunca se usa
+     * para enviar. Única excepción: MODDATOS en beta. $secundario se conserva
+     * por compatibilidad: todas las operaciones usan el mismo usuario.
      *
      * @return array{0: string, 1: string}
      */
     public function credenciales(Empresa $empresa, bool $secundario = false): array
     {
-        $usaModdatos = ! $empresa->produccion && $empresa->usaSolDePrueba();
-
-        if (! $usaModdatos && $empresa->tieneSolSecundario()) {
-            return [(string) $empresa->sol2_usuario, (string) $empresa->sol2_clave];
+        if ($empresa->usaModdatosEnBeta()) {
+            return [(string) $empresa->sol_usuario, (string) $empresa->sol_clave];
         }
 
-        return [(string) $empresa->sol_usuario, (string) $empresa->sol_clave];
+        if (! $empresa->tieneSolSecundario()) {
+            throw new RuntimeException(self::SIN_SECUNDARIO);
+        }
+
+        return [(string) $empresa->sol2_usuario, (string) $empresa->sol2_clave];
     }
+
+    public const SIN_SECUNDARIO = 'Falta el usuario SOL secundario con el perfil de envío de comprobantes. Regístralo en la pestaña Clave SOL de la empresa.';
 
     public function exigirLista(Empresa $empresa, bool $secundario = false): void
     {
@@ -61,8 +64,8 @@ class SeeFactory
             throw new RuntimeException('La empresa no tiene un RUC válido.');
         }
 
-        if (! $empresa->tieneSol()) {
-            throw new RuntimeException('Faltan el usuario y la clave SOL de la empresa.');
+        if (! $empresa->tieneSolParaEnvio()) {
+            throw new RuntimeException($empresa->usaModdatosEnBeta() ? 'Faltan el usuario y la clave SOL de la empresa.' : self::SIN_SECUNDARIO);
         }
 
         if (! $empresa->tieneCertificado()) {

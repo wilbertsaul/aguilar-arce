@@ -211,14 +211,19 @@ class EmpresasTest extends TestCase
         $cuenta = $this->cuentaConPlan();
         $empresa = $this->crear($cuenta);
 
-        Livewire::actingAs($cuenta->owner)->test(Configurar::class, ['empresa' => $empresa])
+        $lw = Livewire::actingAs($cuenta->owner)->test(Configurar::class, ['empresa' => $empresa])
             ->set('sol_usuario', 'usuario1')->set('sol_clave', 'ClaveSuperSecreta')
+            ->call('guardarSol')->assertHasErrors(['sol2_usuario' => 'required']); // el secundario es obligatorio
+
+        $lw->set('sol_clave', 'ClaveSuperSecreta')->set('sol2_usuario', 'emisor1')->set('sol2_clave', 'OtraClaveSecreta')
             ->call('guardarSol')->assertHasNoErrors()
-            ->assertDontSee('ClaveSuperSecreta')->assertSet('sol_clave', '');
+            ->assertDontSee('ClaveSuperSecreta')->assertDontSee('OtraClaveSecreta')->assertSet('sol_clave', '');
 
         $empresa->refresh();
         $this->assertSame('USUARIO1', $empresa->sol_usuario);
         $this->assertSame('ClaveSuperSecreta', $empresa->sol_clave);
+        $this->assertSame('EMISOR1', $empresa->sol2_usuario);
+        $this->assertTrue($empresa->tieneSolParaEnvio());
         $this->assertStringNotContainsString('ClaveSuperSecreta', (string) DB::table('empresas')->value('sol_clave'));
         $this->assertArrayNotHasKey('sol_clave', $empresa->toArray());
     }
