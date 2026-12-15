@@ -36,14 +36,19 @@ class SeeFactory
     }
 
     /**
-     * En beta el resumen diario y la baja pueden salir con el usuario principal
-     * si no hay secundario. En producción nunca.
+     * Comprobantes, resúmenes y bajas salen con el usuario secundario de SUNAT
+     * (el que tiene el perfil de envío SEE) cuando está registrado; si no, con
+     * el principal. En beta con MODDATOS se usa siempre MODDATOS, porque beta
+     * no reconoce usuarios reales. $secundario se conserva por compatibilidad:
+     * todas las operaciones usan el mismo usuario.
      *
      * @return array{0: string, 1: string}
      */
     public function credenciales(Empresa $empresa, bool $secundario = false): array
     {
-        if ($secundario && $empresa->tieneSolSecundario()) {
+        $usaModdatos = ! $empresa->produccion && $empresa->usaSolDePrueba();
+
+        if (! $usaModdatos && $empresa->tieneSolSecundario()) {
             return [(string) $empresa->sol2_usuario, (string) $empresa->sol2_clave];
         }
 
@@ -58,10 +63,6 @@ class SeeFactory
 
         if (! $empresa->tieneSol()) {
             throw new RuntimeException('Faltan el usuario y la clave SOL de la empresa.');
-        }
-
-        if ($secundario && $empresa->produccion && ! $empresa->tieneSolSecundario()) {
-            throw new RuntimeException('Esta operación requiere un usuario SOL secundario.');
         }
 
         if (! $empresa->tieneCertificado()) {

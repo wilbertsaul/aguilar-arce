@@ -31,12 +31,12 @@ class PruebaConexion
         if (! $empresa->tieneSol()) {
             $errores[] = 'Faltan el usuario y la clave SOL.';
         }
-        if (! $empresa->tieneSolSecundario()) {
-            $avisos[] = $empresa->produccion
-                ? 'Sin usuario SOL secundario no podrás enviar resúmenes diarios ni bajas.'
-                : 'Sin usuario SOL secundario: en beta el resumen y la baja usan el usuario principal.';
-        } elseif ($empresa->sol_usuario === $empresa->sol2_usuario) {
-            $avisos[] = 'El usuario SOL secundario es igual al principal; SUNAT no lo acepta para resúmenes ni bajas.';
+        if (! $empresa->produccion && $empresa->usaSolDePrueba()) {
+            $detalles[] = 'En beta se envía con el usuario de pruebas de SUNAT (MODDATOS).';
+        } elseif ($empresa->tieneSolSecundario()) {
+            $detalles[] = 'Los comprobantes, resúmenes y bajas se envían con el usuario secundario '.$empresa->sol2_usuario.'; debe tener en SUNAT el perfil de envío de comprobantes (SEE - Del Contribuyente).';
+        } elseif ($empresa->tieneSol()) {
+            $avisos[] = 'Sin usuario secundario: se enviará con el usuario '.$empresa->sol_usuario.', que debe tener el perfil de envío de comprobantes en SUNAT.';
         }
 
         if (! $empresa->tieneDomicilio()) {

@@ -17,7 +17,16 @@
 
         <div class="flex flex-wrap gap-2 mt-5 text-sm">
             @foreach (\App\Livewire\Empresas\Configurar::SECCIONES as $clave => $titulo)
-                @php $hecho = $clave === 'datos' ? ($pasos['datos'] && $pasos['domicilio']) : (isset($estadoPaso[$clave]) ? ($pasos[$estadoPaso[$clave]] ?? false) : null); @endphp
+                @php
+                    // Obligatorias: check o círculo vacío. Opcionales (API SUNAT, WhatsApp): check solo si están configuradas.
+                    $hecho = match (true) {
+                        $clave === 'datos' => $pasos['datos'] && $pasos['domicilio'],
+                        $clave === 'api' => $empresa->tieneApiSunat() ?: null,
+                        $clave === 'whatsapp' => $empresa->whatsappVinculado() ?: null,
+                        isset($estadoPaso[$clave]) => $pasos[$estadoPaso[$clave]] ?? false,
+                        default => null,
+                    };
+                @endphp
                 <button type="button" wire:click="ir('{{ $clave }}')"
                         class="px-3 py-1.5 rounded-lg border flex items-center gap-1 {{ $seccion === $clave ? 'bg-byt-navy text-white border-byt-navy' : 'border-byt-line text-byt-navy' }}">
                     @if ($hecho === true)<span class="material-symbols-outlined text-[16px]">check_circle</span>@elseif ($hecho === false)<span class="material-symbols-outlined text-[16px] opacity-60">radio_button_unchecked</span>@endif
@@ -85,14 +94,14 @@
         @endif
 
         @if ($seccion === 'sol')
-            <p class="text-sm text-byt-grey">Usuario SOL que enviará los comprobantes. Recomendado: un usuario secundario creado en SUNAT Operaciones en Línea solo para facturación.</p>
+            <p class="text-sm text-byt-grey">Los comprobantes, resúmenes y bajas se envían con el <strong>usuario secundario</strong>, que debe tener en SUNAT el perfil de envío de comprobantes (SEE - Del Contribuyente). Si no registras secundario, se usa el principal.</p>
             <div class="grid sm:grid-cols-2 gap-4">
-                <div><label class="byt-label">Usuario SOL</label><input wire:model="sol_usuario" class="byt-input" autocomplete="off">
+                <div><label class="byt-label">Usuario SOL principal</label><input wire:model="sol_usuario" class="byt-input" autocomplete="off">
                     @error('sol_usuario')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
-                <div><label class="byt-label">Clave SOL</label><input type="password" wire:model="sol_clave" class="byt-input" autocomplete="new-password"
+                <div><label class="byt-label">Clave del principal</label><input type="password" wire:model="sol_clave" class="byt-input" autocomplete="new-password"
                         placeholder="{{ $empresa->tieneSol() ? 'Guardada · déjala vacía para conservarla' : '' }}">
                     @error('sol_clave')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
-                <div><label class="byt-label">Usuario secundario (resúmenes y bajas, opcional)</label><input wire:model="sol2_usuario" class="byt-input" autocomplete="off">
+                <div><label class="byt-label">Usuario secundario (envía los comprobantes)</label><input wire:model="sol2_usuario" class="byt-input" autocomplete="off">
                     @error('sol2_usuario')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
                 <div><label class="byt-label">Clave del secundario</label><input type="password" wire:model="sol2_clave" class="byt-input" autocomplete="new-password"
                         placeholder="{{ $empresa->tieneSolSecundario() ? 'Guardada · déjala vacía para conservarla' : '' }}">
