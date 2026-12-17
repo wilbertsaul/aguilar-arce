@@ -50,7 +50,7 @@
                             @if ($op->sunat_descripcion && $op->estado !== 'aceptado')
                                 <p class="text-xs text-byt-grey mt-1 break-words">{{ $op->sunat_codigo ? $op->sunat_codigo.': ' : '' }}{{ \Illuminate\Support\Str::limit($op->sunat_descripcion, 160) }}</p>
                             @endif
-                            @if ($puedeEmitir && $op->estado === 'enviado')
+                            @if (in_array($op->empresa_id, $idsEmitir, true) && $op->estado === 'enviado')
                                 <button type="button" wire:click="consultar({{ $op->id }})" class="text-xs underline font-semibold text-byt-navy mt-1">Consultar ticket</button>
                             @endif
                         </td>

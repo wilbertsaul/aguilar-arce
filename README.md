@@ -58,6 +58,30 @@ php artisan db:seed --class=UsuarioPruebaSeeder
 
 El seeder se niega a correr con `APP_ENV=production` y no está en `DatabaseSeeder`.
 
+### Equipo de prueba por roles (solo local)
+
+Para revisar lo que ve cada rol (dueño, administrador y operador de empresa, emisor y solo lectura):
+
+```
+php artisan db:seed --class=EquipoPruebaSeeder
+```
+
+Crea la cuenta "Grupo de prueba POS" (plan Intermedio) con dos empresas en beta listas para emitir
+(BODEGA PRUEBA y HOSTAL PRUEBA) y estos usuarios, todos con la contraseña de `USUARIO_PRUEBA_PASSWORD`:
+
+| Usuario | Rol |
+|---|---|
+| `dueno@prueba.test` | Dueño de la cuenta |
+| `admin.bodega@prueba.test` | Administrador de BODEGA PRUEBA |
+| `operador.bodega@prueba.test` | Operador de BODEGA PRUEBA |
+| `admin.hostal@prueba.test` | Administrador de HOSTAL PRUEBA |
+| `operador.hostal@prueba.test` | Operador de HOSTAL PRUEBA |
+| `emisor@prueba.test` | Emisor (todas las empresas) |
+| `lectura@prueba.test` | Solo lectura (todas las empresas) |
+
+El dominio se cambia con `EQUIPO_PRUEBA_DOMINIO`. Se puede volver a ejecutar: deja los roles como en la tabla.
+No corre en producción.
+
 ## Sistema de facturación: empresas (fase 3)
 
 - `/app/empresas`: alta por RUC (dígito verificador; la consulta al padrón usa 1 consulta DNI/RUC del

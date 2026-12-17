@@ -10,7 +10,7 @@
 
     @if ($motivo && ! $empresa->whatsappVinculado())
         <p class="text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3">{{ $motivo }}
-            @if (str_contains($motivo, 'plan'))<a href="{{ route('app.plan') }}" class="underline font-semibold">Ver planes</a>@endif</p>
+            @if ($verPlan && str_contains($motivo, 'plan'))<a href="{{ route('app.plan') }}" class="underline font-semibold">Ver planes</a>@endif</p>
     @elseif ($e === 'vinculado')
         <div class="rounded-xl border border-green-200 bg-green-50 p-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
@@ -20,18 +20,18 @@
                     <p class="text-sm text-green-800">{{ \App\Services\WhatsApp\Telefono::mostrar($estado['numero']) }}</p>
                 </div>
             </div>
-            @if ($esDueno)
+            @if ($puedeConfigurar)
                 <button type="button" wire:click="desvincular" wire:confirm="¿Desvincular el WhatsApp de la empresa? Dejarán de enviarse comprobantes por WhatsApp." class="btn-byt-outline">Desvincular</button>
             @endif
         </div>
 
         <label class="flex items-start gap-3 text-sm cursor-pointer">
-            <input type="checkbox" wire:click="alternarAutomatico" @checked($empresa->whatsapp_enabled) @disabled(! $esDueno) class="mt-0.5 h-4 w-4 accent-byt-navy">
+            <input type="checkbox" wire:click="alternarAutomatico" @checked($empresa->whatsapp_enabled) @disabled(! $puedeConfigurar) class="mt-0.5 h-4 w-4 accent-byt-navy">
             <span><strong class="text-byt-navy">Envío automático</strong><br>
                 <span class="text-byt-grey">Cuando SUNAT acepta un comprobante con el celular del cliente, se le envía el PDF sin hacer nada más.</span></span>
         </label>
 
-        @if ($esDueno)
+        @if ($puedeConfigurar)
             <div class="border-t border-byt-line pt-4">
                 <label class="byt-label">Enviar un mensaje de prueba</label>
                 <div class="flex flex-wrap gap-2">
@@ -58,7 +58,7 @@
         @elseif ($e === 'error' && $estado['mensaje'])
             <p class="text-sm bg-red-50 border border-red-200 text-red-700 rounded-xl p-3">{{ $estado['mensaje'] }}</p>
         @endif
-        @if ($esDueno)
+        @if ($puedeConfigurar)
             <button type="button" wire:click="vincular" wire:loading.attr="disabled" class="btn-byt">
                 <span wire:loading.remove wire:target="vincular">{{ $e === 'detenido' ? 'Reconectar WhatsApp' : 'Vincular WhatsApp' }}</span>
                 <span wire:loading wire:target="vincular">Conectando…</span>

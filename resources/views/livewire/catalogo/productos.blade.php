@@ -13,7 +13,7 @@
         @if ($mensaje)<p class="mt-4 text-sm bg-slate-50 border border-slate-200 text-slate-700 rounded-xl p-3">{{ $mensaje }}</p>@endif
 
         @if ($empresas->isEmpty())
-            <p class="mt-4 text-sm text-byt-grey">Primero registra una empresa en <a href="{{ route('app.empresas') }}" class="underline text-byt-navy">Empresas</a>.</p>
+            <p class="mt-4 text-sm text-byt-grey">@if (auth()->user()->limitadoPorEmpresa()) No tienes empresas asignadas. @else Primero registra una empresa en <a href="{{ route('app.empresas') }}" class="underline text-byt-navy">Empresas</a>. @endif</p>
         @else
             <div class="grid sm:grid-cols-4 gap-3 mt-5 items-center">
                 <select wire:model.live="empresa" class="byt-input" @if ($empresas->count() === 1) disabled @endif>

@@ -13,7 +13,7 @@ class Invitacion extends Model
 
     public const DIAS_VIGENCIA = 7;
 
-    protected $fillable = ['cuenta_id', 'email', 'rol', 'token_hash', 'invitado_por', 'expira_at', 'aceptada_at'];
+    protected $fillable = ['cuenta_id', 'empresa_id', 'email', 'rol', 'rol_empresa', 'token_hash', 'invitado_por', 'expira_at', 'aceptada_at'];
 
     protected $casts = [
         'expira_at' => 'datetime',
@@ -23,6 +23,27 @@ class Invitacion extends Model
     public function cuenta(): BelongsTo
     {
         return $this->belongsTo(Cuenta::class);
+    }
+
+    /** Empresa a la que se invita (null: acceso a toda la cuenta). */
+    public function empresa(): BelongsTo
+    {
+        return $this->belongsTo(Empresa::class);
+    }
+
+    /** A qué se une el invitado; con acceso por empresa no se revela el nombre de la cuenta. */
+    public function destino(): string
+    {
+        return $this->rol === 'empresa'
+            ? 'la empresa «'.($this->empresa?->nombreVisible() ?? '').'»'
+            : 'la cuenta «'.$this->cuenta->nombre.'»';
+    }
+
+    public function rolNombre(): string
+    {
+        return $this->rol === 'empresa'
+            ? (Empresa::ROLES[$this->rol_empresa] ?? (string) $this->rol_empresa)
+            : (Cuenta::ROLES[$this->rol] ?? $this->rol);
     }
 
     public function invitador(): BelongsTo

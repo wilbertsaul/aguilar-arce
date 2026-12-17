@@ -35,6 +35,11 @@ class Productos extends Component
 
     public ?string $mensaje = null;
 
+    protected function permisoEditar(): string
+    {
+        return 'productos';
+    }
+
     public function updating($campo): void
     {
         if (in_array($campo, ['empresa', 'buscar', 'inactivos'], true)) {
@@ -48,7 +53,8 @@ class Productos extends Component
         $this->exigirEditor();
         $this->resetValidation();
         $this->editando = 0;
-        $this->form = ['codigo' => '', 'descripcion' => '', 'unidad' => 'NIU', 'moneda' => 'PEN', 'precio' => '', 'afectacion' => '10'];
+        $this->form = ['codigo' => '', 'descripcion' => '', 'unidad' => 'NIU', 'moneda' => 'PEN', 'precio' => '',
+            'afectacion' => $this->empresaElegida()?->afectacion_defecto ?: '10'];
     }
 
     public function editar(int $id): void

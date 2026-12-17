@@ -27,14 +27,14 @@
                 <input type="hidden" name="plan" value="{{ $plan->slug }}">
 
                 <fieldset class="space-y-4">
-                    <legend class="font-semibold text-byt-navy text-sm mb-1">Tu usuario</legend>
                     <div>
-                        <label class="byt-label" for="name">Nombre completo</label>
+                        <label class="byt-label" for="name">Usuario</label>
                         <input id="name" name="name" class="byt-input" value="{{ old('name') }}" required maxlength="120" autocomplete="name">
                     </div>
                     <div>
                         <label class="byt-label" for="email">Correo electrónico</label>
                         <input id="email" name="email" type="email" class="byt-input" value="{{ old('email') }}" required autocomplete="email">
+                        <p class="text-xs text-byt-grey mt-1">Con este correo iniciarás sesión.</p>
                     </div>
                     <div class="grid sm:grid-cols-2 gap-4">
                         <div>

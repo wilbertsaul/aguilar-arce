@@ -2,8 +2,10 @@
 
 namespace App\Services\Facturacion;
 
+use App\Models\ComprobanteItem;
 use App\Models\Cuenta;
 use App\Models\Empresa;
+use App\Models\Plan;
 use App\Services\CupoService;
 use App\Services\DocumentoLookupService;
 use Illuminate\Support\Facades\DB;
@@ -108,8 +110,36 @@ class EmpresaService
         return null;
     }
 
+    /** Motivo por el que la cuenta no puede usar ese tipo de punto de venta, o null si puede. */
+    public function motivoNoPos(Cuenta $cuenta, string $tipo): ?string
+    {
+        if (! array_key_exists($tipo, Empresa::POS)) {
+            return 'Elige un tipo de punto de venta válido.';
+        }
+        if ($tipo === 'ninguno' || $cuenta->permitePos()) {
+            return null;
+        }
+
+        $planes = Plan::nombresConPos();
+
+        return $planes === []
+            ? 'El punto de venta aún no está incluido en los planes. Por ahora elige «Ninguno»; podrás cambiarlo después.'
+            : 'El punto de venta está incluido desde el plan '.$planes[0].'. Con tu plan actual elige «Ninguno».';
+    }
+
+    /** Cambia el tipo de punto de venta. No borra nada de lo ya registrado. */
+    public function cambiarPos(Empresa $empresa, string $tipo): void
+    {
+        if ($motivo = $this->motivoNoPos($empresa->cuenta, $tipo)) {
+            throw new RuntimeException($motivo);
+        }
+
+        $empresa->update(['pos_tipo' => $tipo]);
+    }
+
     /**
-     * @param  array<string, mixed>  $datos  ruc, razon_social y, opcionalmente, domicilio y estado SUNAT
+     * @param  array<string, mixed>  $datos  ruc, razon_social y, opcionalmente, domicilio, estado SUNAT,
+     *                                       pos_tipo (ninguno) y afectacion_defecto (10)
      */
     public function crear(Cuenta $cuenta, array $datos): Empresa
     {
@@ -125,15 +155,26 @@ class EmpresaService
         if (self::rucRegistrado($ruc)) {
             throw new RuntimeException('Este RUC ya está registrado en el sistema.');
         }
+        $pos = (string) ($datos['pos_tipo'] ?? 'ninguno');
+        $afectacion = (string) ($datos['afectacion_defecto'] ?? '10');
+
+        if ($motivo = $this->motivoNoPos($cuenta, $pos)) {
+            throw new RuntimeException($motivo);
+        }
+        if (! array_key_exists($afectacion, ComprobanteItem::AFECTACIONES)) {
+            throw new RuntimeException('Elige un régimen de IGV válido.');
+        }
         if (filled($datos['sunat_estado'] ?? null) && mb_strtoupper((string) $datos['sunat_estado']) !== 'ACTIVO') {
             throw new RuntimeException('El RUC figura como '.$datos['sunat_estado'].' en SUNAT; no puede emitir comprobantes.');
         }
 
-        return DB::transaction(function () use ($cuenta, $datos, $ruc) {
+        return DB::transaction(function () use ($cuenta, $datos, $ruc, $pos, $afectacion) {
             $empresa = $cuenta->empresas()->create([
                 'ruc' => $ruc,
                 'razon_social' => mb_strtoupper(trim((string) $datos['razon_social'])),
                 'nombre_comercial' => $datos['nombre_comercial'] ?? null,
+                'pos_tipo' => $pos,
+                'afectacion_defecto' => $afectacion,
                 'direccion' => $datos['direccion'] ?? null,
                 'ubigeo' => $datos['ubigeo'] ?? null,
                 'departamento' => $datos['departamento'] ?? null,

@@ -4,6 +4,7 @@ namespace App\Livewire\Empresas\Concerns;
 
 use App\Models\Cuenta;
 use App\Models\Empresa;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Cada petición de Livewire vuelve a resolver la cuenta y la empresa desde el
@@ -31,6 +32,24 @@ trait ResuelveCuenta
 
     protected function empresaDeLaCuenta(int $id): Empresa
     {
-        return $this->cuenta()->empresas()->findOrFail($id);
+        return $this->accesibles()->findOrFail($id);
+    }
+
+    /** Empresas que el usuario puede ver: todas las de su cuenta o solo las asignadas. */
+    protected function accesibles(): Builder
+    {
+        $this->cuenta();
+
+        return auth()->user()->empresasAccesibles();
+    }
+
+    protected function puede(string $permiso, ?Empresa $empresa): bool
+    {
+        return (bool) auth()->user()?->puede($permiso, $empresa);
+    }
+
+    protected function exigir(string $permiso, ?Empresa $empresa, string $mensaje = 'Tu usuario no tiene permiso para esta acción.'): void
+    {
+        abort_unless($this->puede($permiso, $empresa), 403, $mensaje);
     }
 }

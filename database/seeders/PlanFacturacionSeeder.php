@@ -38,13 +38,18 @@ class PlanFacturacionSeeder extends Seeder
             foreach (['mensual' => 1, 'anual' => 10] as $periodicidad => $meses) {
                 $beneficios = [
                     $p['max_empresas'].' '.($p['max_empresas'] === 1 ? 'empresa (RUC)' : 'empresas (RUC)'),
-                    $p['max_usuarios'].' '.($p['max_usuarios'] === 1 ? 'usuario' : 'usuarios'),
+                    '1 administrador + '.$p['max_usuarios'].' '.($p['max_usuarios'] === 1 ? 'usuario + ' : 'usuarios + ')
+                        .$p['max_usuarios'].' '.($p['max_usuarios'] === 1 ? 'operador' : 'operadores'),
                     number_format($p['cupo_comprobantes']).' comprobantes al mes',
                     number_format($p['cupo_consultas_doc']).' consultas DNI/RUC al mes',
                     number_format($p['cupo_compras']).' descargas de compras al mes',
                 ];
-                if ($p['permite_lote']) $beneficios[] = 'Descarga de compras por lote';
-                if ($p['permite_whatsapp']) $beneficios[] = 'Envío por WhatsApp';
+                if ($p['permite_lote']) {
+                    $beneficios[] = 'Descarga de compras por lote';
+                }
+                if ($p['permite_whatsapp']) {
+                    $beneficios[] = 'Envío por WhatsApp';
+                }
                 $beneficios[] = 'Soporte: '.$p['soporte'];
 
                 Plan::updateOrCreate(['slug' => 'fact-'.$clave.'-'.$periodicidad], [
@@ -59,6 +64,7 @@ class PlanFacturacionSeeder extends Seeder
                     'activo' => true,
                     'max_empresas' => $p['max_empresas'],
                     'max_usuarios' => $p['max_usuarios'],
+                    'max_operadores' => $p['max_usuarios'],
                     'cupo_comprobantes' => $p['cupo_comprobantes'],
                     'cupo_consultas_doc' => $p['cupo_consultas_doc'],
                     'cupo_compras' => $p['cupo_compras'],
@@ -88,6 +94,7 @@ class PlanFacturacionSeeder extends Seeder
             'activo' => true,
             'max_empresas' => 1,
             'max_usuarios' => 1,
+            'max_operadores' => 1,
             'cupo_comprobantes' => 20,
             'cupo_consultas_doc' => 10,
             'cupo_compras' => 20,

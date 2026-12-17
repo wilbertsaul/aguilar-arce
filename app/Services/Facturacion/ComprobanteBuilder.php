@@ -146,9 +146,7 @@ class ComprobanteBuilder
     /** @return list<SaleDetail> */
     private function detalles(Comprobante $c): array
     {
-        $porcentaje = CalculoVenta::IGV * 100;
-
-        return $c->items->map(function ($i) use ($porcentaje) {
+        return $c->items->map(function ($i) {
             $gravado = $i->afectacion === '10';
             $descripcion = mb_substr(trim(preg_replace('/\s+/u', ' ', $i->descripcion) ?? ''), 0, self::MAX_DESCRIPCION);
 
@@ -159,7 +157,7 @@ class ComprobanteBuilder
                 ->setMtoValorUnitario($i->valor_unitario)
                 ->setMtoPrecioUnitario($i->precio_unitario)
                 ->setMtoBaseIgv($i->base)
-                ->setPorcentajeIgv($gravado ? $porcentaje : 0)
+                ->setPorcentajeIgv($gravado ? $i->tasa_igv : 0)
                 ->setIgv($i->igv)
                 ->setTipAfeIgv($i->afectacion)
                 ->setTotalImpuestos($i->igv)

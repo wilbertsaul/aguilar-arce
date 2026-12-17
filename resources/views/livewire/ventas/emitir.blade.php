@@ -17,7 +17,7 @@
         @elseif ($empresas->isEmpty())
             <p class="mt-4 text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3">
                 {{ $hayEmpresas ? 'Ninguna de tus empresas está lista para emitir.' : 'Aún no tienes empresas.' }}
-                <a href="{{ route('app.empresas') }}" class="underline">Ir a Empresas</a></p>
+                @if ($verEmpresas || ! $hayEmpresas)<a href="{{ route('app.empresas') }}" class="underline">Ir a Empresas</a>@endif</p>
         @endif
     </div>
 
@@ -192,7 +192,7 @@
             </div>
 
             <div class="bg-byt-mist rounded-xl p-4 text-sm space-y-1 self-start">
-                @foreach (['op_gravadas' => 'Op. gravadas', 'op_exoneradas' => 'Op. exoneradas', 'op_inafectas' => 'Op. inafectas', 'igv' => 'IGV (18%)'] as $k => $l)
+                @foreach (['op_gravadas' => 'Op. gravadas', 'op_exoneradas' => 'Op. exoneradas', 'op_inafectas' => 'Op. inafectas', 'igv' => 'IGV ('.(float) $tasa.'%)'] as $k => $l)
                     @if ($totales[$k] > 0 || $k === 'igv')
                         <div class="flex justify-between"><span class="text-byt-grey">{{ $l }}</span><span>{{ $sim }} {{ number_format($totales[$k], 2) }}</span></div>
                     @endif

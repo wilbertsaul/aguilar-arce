@@ -13,9 +13,7 @@ class AnulacionArchivoController extends Controller
 {
     public function __invoke(Request $request, int $operacion, string $tipo): Response
     {
-        $cuenta = $request->attributes->get('cuenta');
-
-        $op = SunatOperacion::whereIn('empresa_id', $cuenta->empresas()->withTrashed()->select('id'))->findOrFail($operacion);
+        $op = SunatOperacion::whereIn('empresa_id', $request->user()->empresasAccesibles()->withTrashed()->select('empresas.id'))->findOrFail($operacion);
         $ruta = $tipo === 'xml' ? $op->xml_path : $op->cdr_path;
         $disco = Storage::disk(EnvioSunat::DISK);
 

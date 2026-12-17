@@ -24,6 +24,14 @@ class Resumen extends Component
         $cuenta = $user->cuenta();
         abort_unless($cuenta && $cuenta->id === $this->cuentaId, 403);
 
+        // Administrador de empresa u operador: sus empresas, sin datos del plan ni de la cuenta.
+        if ($user->limitadoPorEmpresa()) {
+            return view('livewire.cuenta.resumen-empresa', [
+                'empresas' => $user->empresasAccesibles()->orderBy('razon_social')->get()
+                    ->each(fn ($e) => $e->setAttribute('mi_rol', $user->rolEnEmpresa($e))),
+            ]);
+        }
+
         $vigente = $cuenta->suscripcionVigente();
 
         return view('livewire.cuenta.resumen', [

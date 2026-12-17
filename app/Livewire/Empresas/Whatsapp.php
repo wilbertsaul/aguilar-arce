@@ -33,7 +33,9 @@ class Whatsapp extends Component
 
     public function mount(int $empresaId): void
     {
-        $this->empresaId = $this->empresaDeLaCuenta($empresaId)->id;
+        $empresa = $this->empresaDeLaCuenta($empresaId);
+        $this->exigir('ver_config', $empresa);
+        $this->empresaId = $empresa->id;
         $this->refrescar(app(WhatsAppEmpresa::class));
     }
 
@@ -61,7 +63,7 @@ class Whatsapp extends Component
 
     public function vincular(WhatsAppEmpresa $whatsapp): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $this->reset(['ok', 'error']);
         $empresa = $this->empresa();
 
@@ -80,7 +82,7 @@ class Whatsapp extends Component
 
     public function desvincular(WhatsAppEmpresa $whatsapp): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $whatsapp->desvincular($this->empresa());
         $this->estado = ['estado' => 'sin_vincular', 'numero' => null, 'qr' => null, 'mensaje' => null];
         $this->ok = 'Se desvinculó el WhatsApp de la empresa.';
@@ -89,7 +91,7 @@ class Whatsapp extends Component
 
     public function alternarAutomatico(): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $empresa = $this->empresa();
         $empresa->forceFill(['whatsapp_enabled' => ! $empresa->whatsapp_enabled])->save();
         $this->ok = $empresa->whatsapp_enabled
@@ -100,7 +102,7 @@ class Whatsapp extends Component
 
     public function enviarPrueba(): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $this->reset(['ok', 'error']);
         $empresa = $this->empresa();
         $numero = Telefono::normalizar($this->telefonoPrueba);
@@ -136,7 +138,8 @@ class Whatsapp extends Component
         return view('livewire.empresas.whatsapp', [
             'empresa' => $empresa,
             'motivo' => $whatsapp->motivoNoDisponible($empresa),
-            'esDueno' => $this->esDueno(),
+            'puedeConfigurar' => $this->puede('configurar', $empresa),
+            'verPlan' => ! auth()->user()->limitadoPorEmpresa(),
         ]);
     }
 }

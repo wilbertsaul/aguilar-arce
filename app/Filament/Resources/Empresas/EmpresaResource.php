@@ -48,6 +48,7 @@ class EmpresaResource extends Resource
                 TextColumn::make('razon_social')->label('Razón social')->searchable()->wrap(),
                 TextColumn::make('cuenta.nombre')->label('Cuenta')
                     ->url(fn (Empresa $r) => $r->cuenta_id ? CuentaResource::getUrl('view', ['record' => $r->cuenta_id]) : null),
+                TextColumn::make('pos_tipo')->label('POS')->badge()->color('gray')->formatStateUsing(fn ($state) => Empresa::POS[$state] ?? $state),
                 TextColumn::make('produccion')->label('Ambiente')->badge()
                     ->formatStateUsing(fn ($state) => $state ? 'Producción' : 'Beta')
                     ->color(fn ($state) => $state ? 'success' : 'gray'),

@@ -5,6 +5,7 @@ namespace App\Services\Facturacion;
 use App\Jobs\EnviarComprobante;
 use App\Models\Cliente;
 use App\Models\Comprobante;
+use App\Models\ComprobanteItem;
 use App\Models\Empresa;
 use App\Models\Serie;
 use App\Models\User;
@@ -40,7 +41,9 @@ class EmisionService
     public function emitir(Empresa $empresa, User $user, array $d): Comprobante
     {
         [$d, $afectado] = $this->validar($empresa, $user, $d);
-        $totales = CalculoVenta::totales($d['items']);
+        // La nota de crédito usa la tasa con que se emitió el comprobante que modifica.
+        $tasa = $afectado?->tasaIgv() ?? $empresa->tasaIgv();
+        $totales = CalculoVenta::totales($d['items'], $tasa);
 
         if ($d['tipo_doc'] === '03' && $d['cliente']['tipo_doc'] === '0' && $d['moneda'] === 'PEN' && $totales['total'] > self::BOLETA_TOPE_ANONIMO) {
             $this->fallar('cliente.num_doc', 'Desde S/ 700 la boleta debe indicar el documento del cliente.');
@@ -130,7 +133,9 @@ class EmisionService
      */
     private function validar(Empresa $empresa, User $user, array $d): array
     {
-        if (! in_array($user->rolEnCuenta(), ['dueno', 'emisor'], true) || $user->cuenta()?->id !== $empresa->cuenta_id) {
+        $permiso = ($d['tipo_doc'] ?? null) === '07' ? 'anular' : 'emitir';
+
+        if (! $user->puede($permiso, $empresa)) {
             $this->fallar('empresa', 'Tu usuario no puede emitir comprobantes en esta empresa.');
         }
 
@@ -160,7 +165,7 @@ class EmisionService
             'items' => ['required', 'array', 'min:1', 'max:'.self::MAX_ITEMS],
             'items.*.descripcion' => ['required', 'string', 'max:500'],
             'items.*.codigo' => ['nullable', 'string', 'max:30'],
-            'items.*.unidad' => ['required', 'in:'.implode(',', array_keys(\App\Models\ComprobanteItem::UNIDADES))],
+            'items.*.unidad' => ['required', 'in:'.implode(',', array_keys(ComprobanteItem::UNIDADES))],
             'items.*.cantidad' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'items.*.precio_unitario' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'items.*.afectacion' => ['required', 'in:10,20,30'],

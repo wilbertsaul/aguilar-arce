@@ -46,6 +46,11 @@ class Lista extends Component
         }
     }
 
+    protected function permisoEditar(): string
+    {
+        return 'compras';
+    }
+
     public function updating($campo): void
     {
         if (in_array($campo, ['empresa', 'periodo', 'buscar', 'estado'], true)) {
@@ -158,6 +163,7 @@ class Lista extends Component
             'cupo' => $plan ? $cupos->disponible($cuenta, 'compras') : 0,
             'permiteLote' => (bool) $plan?->permite_lote,
             'puedeEditar' => $this->puedeEditar(),
+            'puedeConfigurar' => $this->puede('configurar', $empresa),
             'nombrePeriodo' => $compras->periodoValido($this->periodoSire()) ? ComprasService::nombrePeriodo($this->periodoSire()) : null,
             'tipos' => LoteItem::TIPOS,
         ]);

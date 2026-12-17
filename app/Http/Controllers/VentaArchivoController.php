@@ -14,10 +14,8 @@ class VentaArchivoController extends Controller
 {
     public function __invoke(Request $request, int $comprobante, string $tipo, PdfComprobanteService $pdf): Response
     {
-        $cuenta = $request->attributes->get('cuenta');
-
-        // Solo comprobantes de empresas de la cuenta del usuario.
-        $c = Comprobante::whereIn('empresa_id', $cuenta->empresas()->withTrashed()->select('id'))
+        // Solo comprobantes de las empresas que el usuario puede ver.
+        $c = Comprobante::whereIn('empresa_id', $request->user()->empresasAccesibles()->withTrashed()->select('empresas.id'))
             ->findOrFail($comprobante);
         $disco = Storage::disk(EnvioSunat::DISK);
         $nombre = $c->nombre_xml ?: $c->empresa->ruc.'-'.$c->tipo_doc.'-'.$c->numeroCompleto();
@@ -30,7 +28,7 @@ class VentaArchivoController extends Controller
                 ? $disco->download($c->cdr_path, 'R-'.$nombre.'.zip')
                 : abort(404, 'SUNAT aún no ha devuelto la constancia (CDR).'),
             'pdf' => $c->xml_path && $disco->exists($c->xml_path)
-                ? response($pdf->generar($disco->get($c->xml_path), null, $c->ambiente === 'beta'), 200, [
+                ? response($pdf->generar($disco->get($c->xml_path), null, $c->ambiente === 'beta', $c->empresa?->logo()), 200, [
                     'Content-Type' => 'application/pdf',
                     'Content-Disposition' => 'inline; filename="'.$nombre.'.pdf"',
                 ])

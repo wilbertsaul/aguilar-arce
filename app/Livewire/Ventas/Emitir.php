@@ -75,18 +75,26 @@ class Emitir extends Component
 
     private function empresasListas()
     {
-        return $this->cuenta()->empresas()->orderBy('razon_social')->get()->filter->listaParaEmitir()->values();
+        return $this->accesibles()->orderBy('razon_social')->get()->filter->listaParaEmitir()->values();
     }
 
     private function empresa(): ?Empresa
     {
-        return $this->empresaId ? $this->cuenta()->empresas()->find($this->empresaId) : null;
+        return $this->empresaId ? $this->accesibles()->find($this->empresaId) : null;
     }
 
     private function prepararNota(int $id): void
     {
         $empresa = $this->empresa();
         $af = $empresa ? Comprobante::where('empresa_id', $empresa->id)->find($id) : null;
+
+        if ($af && ! $this->puede('anular', $empresa)) {
+            $this->aviso = 'Tu usuario no puede emitir notas de crédito. Pídeselo al administrador de la empresa.';
+            $this->cambiarTipo();
+            $this->agregarItem();
+
+            return;
+        }
 
         if (! $af || ! $af->esValido() || ! in_array($af->tipo_doc, ['01', '03'], true)) {
             $this->aviso = 'Ese comprobante no admite nota de crédito (debe estar aceptado por SUNAT).';
@@ -112,6 +120,13 @@ class Emitir extends Component
     {
         $this->afectado_id = null;
         $this->cambiarTipo();
+
+        // Las líneas aún vacías toman el régimen de IGV de la nueva empresa.
+        foreach ($this->items as $i => $item) {
+            if (blank($item['descripcion'] ?? null) && blank($item['precio_unitario'] ?? null)) {
+                $this->items[$i]['afectacion'] = $this->empresa()?->afectacion_defecto ?: '10';
+            }
+        }
     }
 
     public function updatedTipoDoc(): void
@@ -164,7 +179,8 @@ class Emitir extends Component
     public function agregarItem(): void
     {
         if (count($this->items) < EmisionService::MAX_ITEMS) {
-            $this->items[] = ['codigo' => '', 'descripcion' => '', 'unidad' => 'NIU', 'cantidad' => '1', 'precio_unitario' => '', 'afectacion' => '10'];
+            $this->items[] = ['codigo' => '', 'descripcion' => '', 'unidad' => 'NIU', 'cantidad' => '1', 'precio_unitario' => '',
+                'afectacion' => $this->empresa()?->afectacion_defecto ?: '10'];
         }
     }
 
@@ -321,6 +337,9 @@ class Emitir extends Component
     public function render(CupoService $cupos)
     {
         $cuenta = $this->cuenta();
+        $user = auth()->user();
+        $afectado = $this->afectado_id ? Comprobante::find($this->afectado_id) : null;
+        $tasa = $afectado?->tasaIgv() ?? $this->empresa()?->tasaIgv() ?? CalculoVenta::TASA_GENERAL;
         $lineas = array_map(fn ($i) => [
             'cantidad' => is_numeric($i['cantidad'] ?? null) ? $i['cantidad'] : 0,
             'precio_unitario' => is_numeric($i['precio_unitario'] ?? null) ? $i['precio_unitario'] : 0,
@@ -331,11 +350,13 @@ class Emitir extends Component
             'empresas' => $this->empresasListas(),
             'empresa' => $this->empresa(),
             'series' => $this->seriesDisponibles(),
-            'totales' => CalculoVenta::totales($lineas),
-            'afectado' => $this->afectado_id ? Comprobante::find($this->afectado_id) : null,
+            'totales' => CalculoVenta::totales($lineas, $tasa),
+            'tasa' => $tasa,
+            'afectado' => $afectado,
             'disponibles' => $cupos->disponible($cuenta, 'comprobantes'),
-            'puedeEmitir' => in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true),
-            'hayEmpresas' => $cuenta->empresas()->exists(),
+            'puedeEmitir' => $user->limitadoPorEmpresa() || in_array($user->rolEnCuenta(), Empresa::PERMISOS['emitir'], true),
+            'verEmpresas' => $user->idsConPermiso('ver_config') !== [],
+            'hayEmpresas' => $this->accesibles()->exists(),
             'productos' => $this->productosActivos($this->empresa()),
             'whatsappAuto' => ($e = $this->empresa()) && $e->whatsapp_enabled && $e->whatsappVinculado() && $cuenta->permiteWhatsapp(),
         ]);

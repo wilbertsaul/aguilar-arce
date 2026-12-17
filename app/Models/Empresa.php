@@ -2,10 +2,15 @@
 
 namespace App\Models;
 
+use App\Services\Facturacion\CalculoVenta;
+use App\Services\Facturacion\LogoService;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * RUC emisor de una cuenta. Las claves (SOL, certificado, API SUNAT) se
@@ -17,8 +22,28 @@ class Empresa extends Model
 
     protected $table = 'empresas';
 
+    /** Punto de venta de la empresa. "ninguno" = solo el facturador. */
+    public const POS = ['market' => 'Market', 'ferreteria' => 'Ferretería', 'hotel' => 'Hotel', 'ninguno' => 'Ninguno'];
+
+    /** Roles por empresa (tabla empresa_user). */
+    public const ROLES = ['admin' => 'Administrador de empresa', 'operador' => 'Operador'];
+
+    /** Qué roles tienen cada permiso. Se consulta con User::puede(). */
+    public const PERMISOS = [
+        'ver_config' => ['dueno', 'emisor', 'lectura', 'admin'],
+        'configurar' => ['dueno', 'admin'],
+        'cambiar_pos' => ['dueno'],
+        'equipo' => ['dueno', 'admin'],
+        'emitir' => ['dueno', 'emisor', 'admin', 'operador'],
+        'anular' => ['dueno', 'emisor', 'admin'],
+        'clientes' => ['dueno', 'emisor', 'admin', 'operador'],
+        'productos' => ['dueno', 'emisor', 'admin'],
+        'compras' => ['dueno', 'emisor', 'admin', 'operador'],
+    ];
+
     protected $fillable = [
-        'cuenta_id', 'ruc', 'razon_social', 'nombre_comercial', 'logo_path',
+        'cuenta_id', 'ruc', 'razon_social', 'nombre_comercial', 'pos_tipo', 'afectacion_defecto', 'regimen_igv', 'logo_path',
+        'color', 'ticket_ancho', 'ticket_pie',
         'direccion', 'ubigeo', 'departamento', 'provincia', 'distrito', 'urbanizacion',
         'cod_establecimiento', 'email', 'telefono',
         'sunat_estado', 'sunat_condicion', 'sunat_verificado_at',
@@ -56,6 +81,39 @@ class Empresa extends Model
     public function cuenta(): BelongsTo
     {
         return $this->belongsTo(Cuenta::class);
+    }
+
+    /** Administradores y operadores asignados a esta empresa. */
+    public function usuarios(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'empresa_user')->withPivot('rol')->withTimestamps();
+    }
+
+    /** Tasa de IGV (en porcentaje) que le toca a la empresa en la fecha de emisión. */
+    public function tasaIgv(?CarbonInterface $fecha = null): float
+    {
+        return TasaIgv::vigente($this->regimen_igv ?: TasaIgv::GENERAL, $fecha)
+            ?? TasaIgv::vigente(TasaIgv::GENERAL, $fecha)
+            ?? CalculoVenta::TASA_GENERAL;
+    }
+
+    /** Contenido PNG del logo, o null si no tiene. */
+    public function logo(): ?string
+    {
+        return $this->logo_path ? Storage::disk(LogoService::DISK)->get($this->logo_path) : null;
+    }
+
+    /** Dirección del logo; cambia con cada archivo para no mostrar uno viejo en caché. */
+    public function logoUrl(): ?string
+    {
+        return $this->logo_path
+            ? route('app.empresas.logo', ['empresa' => $this->id, 'v' => substr(md5($this->logo_path), 0, 8)])
+            : null;
+    }
+
+    public function posNombre(): string
+    {
+        return self::POS[$this->pos_tipo] ?? self::POS['ninguno'];
     }
 
     public function series(): HasMany

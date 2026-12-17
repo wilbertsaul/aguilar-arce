@@ -27,15 +27,19 @@ class InvitacionEquipo extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $rol = Cuenta::ROLES[$this->invitacion->rol] ?? $this->invitacion->rol;
+        $inv = $this->invitacion;
+        $puede = match ($inv->rol_empresa ?? $inv->rol) {
+            'admin' => 'Podrás configurar la empresa, emitir y anular comprobantes, y administrar clientes, productos y operadores.',
+            'operador' => 'Podrás emitir comprobantes, atender clientes y consultar productos y compras.',
+            'emisor' => 'Podrás emitir y anular comprobantes, y administrar clientes y productos.',
+            default => 'Podrás ver y descargar los comprobantes, sin cambiar nada.',
+        };
 
         return (new MailMessage)
             ->subject($this->invitador.' te invitó a facturar con BYT SOLUTION')
             ->greeting('Hola')
-            ->line("{$this->invitador} te invitó a la cuenta «{$this->cuenta->nombre}» de BYT SOLUTION con el rol {$rol}.")
-            ->line($this->invitacion->rol === 'emisor'
-                ? 'Podrás emitir y anular comprobantes, y administrar clientes y productos.'
-                : 'Podrás ver y descargar los comprobantes, sin cambiar nada.')
+            ->line("{$this->invitador} te invitó a {$inv->destino()} en BYT SOLUTION con el rol {$inv->rolNombre()}.")
+            ->line($puede)
             ->action('Aceptar la invitación', route('invitacion.ver', $this->token))
             ->line('La invitación vence el '.$this->invitacion->expira_at->format('d/m/Y').'. Si no esperabas este correo, ignóralo.');
     }

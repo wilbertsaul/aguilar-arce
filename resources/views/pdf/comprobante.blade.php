@@ -54,7 +54,8 @@
     <table>
         <tr>
             <td style="width:58%">
-                <div class="emisor-nombre">{{ $c['emisor']['razon_social'] ?? $c['emisor']['nombre_comercial'] }}</div>
+                @if ($logo ?? null)<img src="{{ $logo }}" alt="" style="max-width: 150px; max-height: 48px; margin-top: 2px">@endif
+                <div class="emisor-nombre"@if ($logo ?? null) style="padding-top: 5px"@endif>{{ $c['emisor']['razon_social'] ?? $c['emisor']['nombre_comercial'] }}</div>
                 @if ($c['emisor']['direccion'])<div style="padding-top:4px">{{ $c['emisor']['direccion'] }}</div>@endif
                 <div class="emisor-ubic">{{ $c['emisor']['ubicacion'] }}</div>
             </td>

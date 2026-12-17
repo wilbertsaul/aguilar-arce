@@ -74,13 +74,15 @@ class PlanForm
                 ->visible(fn (Get $get) => $get('tipo') === 'facturacion')
                 ->schema([
                     TextInput::make('max_empresas')->label('Empresas (RUC)')->numeric()->minValue(0)->default(0),
-                    TextInput::make('max_usuarios')->label('Usuarios')->numeric()->minValue(0)->default(0),
+                    TextInput::make('max_usuarios')->label('Administradores de empresa')->helperText('No cuenta a quien compró la cuenta.')->numeric()->minValue(0)->default(0),
+                    TextInput::make('max_operadores')->label('Operadores')->helperText('Vacío: igual que los administradores.')->numeric()->minValue(0),
                     TextInput::make('cupo_comprobantes')->label('Comprobantes / mes')->numeric()->minValue(0)->default(0),
                     TextInput::make('cupo_consultas_doc')->label('Consultas DNI/RUC / mes')->numeric()->minValue(0)->default(0),
                     TextInput::make('cupo_compras')->label('Descargas de compras / mes')->numeric()->minValue(0)->default(0),
                     TextInput::make('soporte')->label('Soporte')->maxLength(40),
                     Toggle::make('permite_lote')->label('Descarga por lote'),
                     Toggle::make('permite_whatsapp')->label('Envío por WhatsApp'),
+                    Toggle::make('permite_pos')->label('Punto de venta (POS)'),
                 ]),
         ]);
     }

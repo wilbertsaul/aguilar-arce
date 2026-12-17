@@ -16,11 +16,11 @@ class ComprobanteItem extends Model
 
     protected $fillable = [
         'comprobante_id', 'orden', 'codigo', 'descripcion', 'unidad', 'cantidad', 'precio_unitario',
-        'valor_unitario', 'afectacion', 'base', 'igv', 'total',
+        'valor_unitario', 'afectacion', 'tasa_igv', 'base', 'igv', 'total',
     ];
 
     protected $casts = [
         'cantidad' => 'float', 'precio_unitario' => 'float', 'valor_unitario' => 'float',
-        'base' => 'float', 'igv' => 'float', 'total' => 'float',
+        'tasa_igv' => 'float', 'base' => 'float', 'igv' => 'float', 'total' => 'float',
     ];
 }

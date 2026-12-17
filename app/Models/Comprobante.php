@@ -104,6 +104,12 @@ class Comprobante extends Model
         return $this->hasOne(SunatOperacion::class)->latestOfMany();
     }
 
+    /** Tasa de IGV con que se emitió (la de sus líneas gravadas); null si no tiene. */
+    public function tasaIgv(): ?float
+    {
+        return $this->items->firstWhere('afectacion', '10')?->tasa_igv;
+    }
+
     public function numeroCompleto(): string
     {
         return $this->serie.'-'.$this->numero;

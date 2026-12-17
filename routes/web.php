@@ -1,17 +1,22 @@
 <?php
 
+use App\Http\Controllers\AnulacionArchivoController;
+use App\Http\Controllers\AppCuentaController;
 use App\Http\Controllers\ArticuloController;
 use App\Http\Controllers\ClienteAuthController;
 use App\Http\Controllers\ClientePanelController;
-use App\Http\Controllers\LoteController;
+use App\Http\Controllers\CompraArchivoController;
 use App\Http\Controllers\ConsultoriaController;
 use App\Http\Controllers\DescargaSunatController;
+use App\Http\Controllers\EmpresaLogoController;
 use App\Http\Controllers\FacturadorController;
 use App\Http\Controllers\HomeController;
-use App\Http\Controllers\PaqueteController;
+use App\Http\Controllers\InvitacionController;
+use App\Http\Controllers\LoteController;
 use App\Http\Controllers\PagoController;
+use App\Http\Controllers\PaqueteController;
 use App\Http\Controllers\RegistroController;
-use App\Http\Controllers\AppCuentaController;
+use App\Http\Controllers\VentaArchivoController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -92,11 +97,11 @@ Route::middleware('auth')->group(function () {
 });
 
 // Invitaciones al equipo de una cuenta (el token va en la URL; en la base solo su hash)
-Route::get('/invitacion/{token}', [\App\Http\Controllers\InvitacionController::class, 'ver'])
+Route::get('/invitacion/{token}', [InvitacionController::class, 'ver'])
     ->middleware('throttle:30,1')->name('invitacion.ver');
-Route::post('/invitacion/{token}/aceptar', [\App\Http\Controllers\InvitacionController::class, 'aceptar'])
+Route::post('/invitacion/{token}/aceptar', [InvitacionController::class, 'aceptar'])
     ->middleware(['auth', 'throttle:10,1'])->name('invitacion.aceptar');
-Route::post('/invitacion/{token}/registro', [\App\Http\Controllers\InvitacionController::class, 'registrar'])
+Route::post('/invitacion/{token}/registro', [InvitacionController::class, 'registrar'])
     ->middleware(['guest', 'throttle:5,1'])->name('invitacion.registro');
 
 // Aplicación del cliente (Livewire)
@@ -105,24 +110,26 @@ Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(functi
     Route::get('/plan', [AppCuentaController::class, 'plan'])->name('plan');
     Route::get('/empresas', [AppCuentaController::class, 'empresas'])->name('empresas');
     Route::get('/empresas/{empresa}', [AppCuentaController::class, 'empresa'])->whereNumber('empresa')->name('empresas.configurar');
+    Route::get('/empresas/{empresa}/logo', EmpresaLogoController::class)
+        ->whereNumber('empresa')->name('empresas.logo');
     Route::get('/ventas', [AppCuentaController::class, 'ventas'])->name('ventas');
     Route::get('/ventas/nueva', [AppCuentaController::class, 'nuevaVenta'])->name('ventas.nueva');
     Route::get('/ventas/anulaciones', [AppCuentaController::class, 'anulaciones'])->name('ventas.anulaciones');
-    Route::get('/ventas/anulaciones/{operacion}/{tipo}', \App\Http\Controllers\AnulacionArchivoController::class)
+    Route::get('/ventas/anulaciones/{operacion}/{tipo}', AnulacionArchivoController::class)
         ->whereNumber('operacion')->whereIn('tipo', ['xml', 'cdr'])
         ->middleware('throttle:60,1')->name('ventas.anulaciones.archivo');
     Route::get('/compras', [AppCuentaController::class, 'compras'])->name('compras');
-    Route::get('/compras/{item}/{tipo}', [\App\Http\Controllers\CompraArchivoController::class, 'archivo'])
+    Route::get('/compras/{item}/{tipo}', [CompraArchivoController::class, 'archivo'])
         ->whereNumber('item')->whereIn('tipo', ['xml', 'cdr', 'pdf'])
         ->middleware('throttle:60,1')->name('compras.archivo');
-    Route::get('/compras/lote/{lote}/zip', [\App\Http\Controllers\CompraArchivoController::class, 'zip'])
+    Route::get('/compras/lote/{lote}/zip', [CompraArchivoController::class, 'zip'])
         ->whereNumber('lote')->middleware('throttle:10,1')->name('compras.zip');
-    Route::get('/compras/lote/{lote}/excel', [\App\Http\Controllers\CompraArchivoController::class, 'excel'])
+    Route::get('/compras/lote/{lote}/excel', [CompraArchivoController::class, 'excel'])
         ->whereNumber('lote')->middleware('throttle:20,1')->name('compras.excel');
     Route::get('/clientes', [AppCuentaController::class, 'clientes'])->name('clientes');
     Route::get('/productos', [AppCuentaController::class, 'productos'])->name('productos');
     Route::get('/equipo', [AppCuentaController::class, 'equipo'])->name('equipo');
-    Route::get('/ventas/{comprobante}/{tipo}', \App\Http\Controllers\VentaArchivoController::class)
+    Route::get('/ventas/{comprobante}/{tipo}', VentaArchivoController::class)
         ->whereNumber('comprobante')->whereIn('tipo', ['xml', 'cdr', 'pdf'])
         ->middleware('throttle:60,1')->name('ventas.archivo');
 });

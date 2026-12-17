@@ -21,7 +21,7 @@
         @endif
 
         @if ($empresas->isEmpty())
-            <p class="mt-4 text-sm text-byt-grey">Primero registra una empresa en <a href="{{ route('app.empresas') }}" class="underline text-byt-navy">Empresas</a>.</p>
+            <p class="mt-4 text-sm text-byt-grey">@if (auth()->user()->limitadoPorEmpresa()) No tienes empresas asignadas. @else Primero registra una empresa en <a href="{{ route('app.empresas') }}" class="underline text-byt-navy">Empresas</a>. @endif</p>
         @else
             <div class="grid sm:grid-cols-[1fr_200px_auto] gap-3 mt-5 items-end">
                 <div><label class="byt-label">Empresa</label>
@@ -40,7 +40,7 @@
 
             @if ($noDisponible)
                 <p class="mt-4 text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3">{{ $noDisponible }}
-                    @if ($empresaActual && $puedeEditar) <a href="{{ route('app.empresas.configurar', $empresaActual) }}" class="underline font-semibold">Configurar empresa</a>@endif</p>
+                    @if ($empresaActual && $puedeConfigurar) <a href="{{ route('app.empresas.configurar', $empresaActual) }}" class="underline font-semibold">Configurar empresa</a>@endif</p>
             @elseif (! $nombrePeriodo)
                 <p class="mt-4 text-sm text-red-600">Elige un periodo entre enero de 2023 y el mes actual.</p>
             @endif
@@ -73,7 +73,7 @@
                                 <button type="button" wire:click="descargarTodo" wire:loading.attr="disabled" class="btn-byt-outline text-sm"
                                     wire:confirm="Se descargarán {{ $porDescargar }} comprobantes. Cada uno que se traiga de SUNAT usa una descarga de tu plan.">
                                     Descargar todo ({{ $porDescargar }})</button>
-                            @else
+                            @elseif (! auth()->user()->limitadoPorEmpresa())
                                 <a href="{{ route('app.plan') }}" class="text-xs text-byt-grey underline self-center">Descargar todo el periodo: desde el plan Intermedio</a>
                             @endif
                         @endif

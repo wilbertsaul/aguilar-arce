@@ -1,6 +1,6 @@
 @php
     $estadoPaso = ['datos' => 'datos', 'certificado' => 'certificado', 'sol' => 'sol', 'series' => 'series'];
-    $soloLectura = ! $esDueno;
+    $soloLectura = ! $puedeConfigurar;
 @endphp
 <div class="space-y-6">
     <div class="bg-white rounded-2xl border border-byt-line p-6">
@@ -18,10 +18,10 @@
         <div class="flex flex-wrap gap-2 mt-5 text-sm">
             @foreach (\App\Livewire\Empresas\Configurar::SECCIONES as $clave => $titulo)
                 @php
-                    // Obligatorias: check o círculo vacío. Opcionales (API SUNAT, WhatsApp): check solo si están configuradas.
+                    // Check o círculo vacío. La API SUNAT no impide emitir, pero sin ella no funciona Compras. WhatsApp: check solo si está vinculado.
                     $hecho = match (true) {
                         $clave === 'datos' => $pasos['datos'] && $pasos['domicilio'],
-                        $clave === 'api' => $empresa->tieneApiSunat() ?: null,
+                        $clave === 'api' => $empresa->tieneApiSunat(),
                         $clave === 'whatsapp' => $empresa->whatsappVinculado() ?: null,
                         isset($estadoPaso[$clave]) => $pasos[$estadoPaso[$clave]] ?? false,
                         default => null,
@@ -37,7 +37,7 @@
     </div>
 
     @if ($soloLectura)
-        <p class="text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3">Solo el dueño de la cuenta puede cambiar la configuración.</p>
+        <p class="text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3">Solo el dueño de la cuenta o el administrador de la empresa puede cambiar la configuración.</p>
     @endif
     @if ($ok)<p class="text-sm bg-green-50 border border-green-200 text-green-800 rounded-xl p-3">{{ $ok }}</p>@endif
     @if ($error)<p class="text-sm bg-red-50 border border-red-200 text-red-700 rounded-xl p-3">{{ $error }}</p>@endif
@@ -157,6 +157,85 @@
             <button type="button" wire:click="guardarSeries" class="btn-byt">Guardar series</button>
         @endif
 
+        @if ($seccion === 'venta')
+            <div class="space-y-3">
+                <h2 class="font-semibold text-byt-navy">Punto de venta</h2>
+                @if ($puedeCambiarPos)
+                    <div class="flex flex-wrap items-end gap-3">
+                        <div class="min-w-56"><label class="byt-label" for="pos_tipo">Tipo</label>
+                            <select id="pos_tipo" wire:model="pos_tipo" class="byt-input">
+                                @foreach (\App\Models\Empresa::POS as $k => $l)<option value="{{ $k }}" @disabled($k !== 'ninguno' && $motivoPos && $empresa->pos_tipo !== $k)>{{ $l }}</option>@endforeach
+                            </select></div>
+                        <button type="button" wire:click="guardarPos" wire:confirm="Cambiará lo que esta empresa usa para vender. No se borra nada de lo ya registrado. ¿Continuar?" class="btn-byt">Cambiar</button>
+                    </div>
+                    @error('pos_tipo')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+                    <p class="text-xs text-byt-grey">{{ $motivoPos ?: 'Con «Ninguno» la empresa solo usa el facturador.' }}</p>
+                @else
+                    <p class="text-sm">{{ $empresa->posNombre() }} <span class="text-byt-grey">· Solo el dueño de la cuenta puede cambiarlo.</span></p>
+                @endif
+            </div>
+
+            <div class="border-t border-byt-line pt-4 space-y-3">
+                <h2 class="font-semibold text-byt-navy">IGV</h2>
+                <div class="grid sm:grid-cols-2 gap-4">
+                    <div><label class="byt-label" for="afectacion_defecto">La empresa vende normalmente</label>
+                        <select id="afectacion_defecto" wire:model="afectacion_defecto" class="byt-input">
+                            @foreach (['10' => 'Con IGV (gravado)', '20' => 'Exonerado', '30' => 'Inafecto'] as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach
+                        </select>
+                        @error('afectacion_defecto')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+                    @if (count($regimenes) > 1)
+                        <div><label class="byt-label" for="regimen_igv">Tasa que le corresponde</label>
+                            <select id="regimen_igv" wire:model="regimen_igv" class="byt-input">
+                                @foreach ($regimenes as $k => $l)<option value="{{ $k }}">{{ $l }} ({{ \App\Models\TasaIgv::vigente($k) }} %)</option>@endforeach
+                            </select>
+                            <p class="text-xs text-byt-grey mt-1">Elige la tasa especial solo si tu contador confirma que cumples los requisitos.</p>
+                            @error('regimen_igv')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+                    @endif
+                </div>
+                <p class="text-xs text-byt-grey">Se aplica a los productos y ventas nuevas. Lo ya emitido no cambia.</p>
+                <button type="button" wire:click="guardarIgv" class="btn-byt">Guardar IGV</button>
+                @if ($productosDistintos > 0)
+                    <div class="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+                        <span>{{ $productosDistintos }} {{ $productosDistintos === 1 ? 'producto tiene' : 'productos tienen' }} otro tipo de IGV.</span>
+                        <button type="button" wire:click="aplicarIgvAProductos" class="underline font-semibold"
+                                wire:confirm="{{ $productosDistintos }} {{ $productosDistintos === 1 ? 'producto pasará' : 'productos pasarán' }} a {{ mb_strtolower(\App\Models\ComprobanteItem::AFECTACIONES[$empresa->afectacion_defecto]) }}. ¿Continuar?">Cambiarlos a {{ mb_strtolower(\App\Models\ComprobanteItem::AFECTACIONES[$empresa->afectacion_defecto]) }}</button>
+                    </div>
+                @endif
+            </div>
+        @endif
+
+        @if ($seccion === 'marca')
+            <div class="grid sm:grid-cols-[220px_1fr] gap-5">
+                <div class="rounded-xl border border-byt-line bg-byt-mist h-32 flex items-center justify-center p-3">
+                    @if ($empresa->logoUrl())<img src="{{ $empresa->logoUrl() }}" alt="Logo de {{ $empresa->nombreVisible() }}" class="max-h-full max-w-full object-contain">
+                    @else<span class="text-sm text-byt-grey">Sin logo</span>@endif
+                </div>
+                <div class="space-y-3">
+                    <div><label class="byt-label" for="logo">Logo (PNG, JPG o WebP, hasta 2 MB)</label>
+                        <input id="logo" type="file" wire:model="logo" accept="image/png,image/jpeg,image/webp" class="byt-input">
+                        <p wire:loading wire:target="logo" class="text-xs text-byt-grey mt-1">Subiendo…</p>
+                        @error('logo')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" wire:click="subirLogo" wire:loading.attr="disabled" class="btn-byt">Guardar logo</button>
+                        @if ($empresa->logo_path)<button type="button" wire:click="quitarLogo" wire:confirm="¿Quitar el logo?" class="btn-byt-outline">Quitar</button>@endif
+                    </div>
+                    <p class="text-xs text-byt-grey">Aparece en el menú de tu equipo y en el PDF de tus ventas. En Compras no: ahí el emisor es tu proveedor.</p>
+                </div>
+            </div>
+            <div class="grid sm:grid-cols-3 gap-4 border-t border-byt-line pt-4">
+                <div><label class="byt-label" for="color">Color principal (opcional)</label>
+                    <div class="flex gap-2"><input type="color" value="{{ $color ?: '#163a73' }}" x-on:input="$wire.color = $event.target.value" class="h-11 w-14 rounded-lg border border-byt-line" aria-label="Elegir color">
+                        <input id="color" wire:model="color" class="byt-input" maxlength="7" placeholder="#163a73"></div>
+                    @error('color')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+                <div><label class="byt-label" for="ticket_ancho">Ancho del ticket</label>
+                    <select id="ticket_ancho" wire:model="ticket_ancho" class="byt-input"><option value="80">80 mm</option><option value="58">58 mm</option></select></div>
+                <div><label class="byt-label" for="ticket_pie">Mensaje al pie del ticket</label>
+                    <input id="ticket_pie" wire:model="ticket_pie" class="byt-input" maxlength="200" placeholder="Gracias por su compra">
+                    @error('ticket_pie')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+            </div>
+            <button type="button" wire:click="guardarMarca" class="btn-byt">Guardar</button>
+        @endif
+
         @if ($seccion === 'whatsapp')
             <livewire:empresas.whatsapp :empresa-id="$empresa->id" :key="'whatsapp-'.$empresa->id" />
         @endif
@@ -187,7 +266,7 @@
                 <div class="border-t border-byt-line pt-4">
                     <p class="text-sm text-byt-grey mb-2">Pasar a producción requiere: configuración completa, certificado y usuario SOL reales, y un comprobante aceptado en beta.</p>
                     @if ($empresa->cuenta?->enPrueba())
-                        <p class="text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 mb-3">Estás en la prueba gratuita, que solo emite en beta. <a href="{{ route('app.plan') }}" class="underline font-semibold">Elige un plan</a> para pasar a producción.</p>
+                        <p class="text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 mb-3">Estás en la prueba gratuita, que solo emite en beta. @if ($verPlan)<a href="{{ route('app.plan') }}" class="underline font-semibold">Elige un plan</a> para pasar a producción.@else El dueño de la cuenta debe elegir un plan para pasar a producción.@endif</p>
                     @endif
                     <button type="button" wire:click="pasarAProduccion" @disabled(! $empresa->puedePasarAProduccion())
                             wire:confirm="Desde ahora los comprobantes se enviarán a SUNAT con validez tributaria. ¿Continuar?" class="btn-byt">Pasar a producción</button>

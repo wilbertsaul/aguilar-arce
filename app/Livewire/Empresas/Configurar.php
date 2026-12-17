@@ -3,10 +3,13 @@
 namespace App\Livewire\Empresas;
 
 use App\Livewire\Empresas\Concerns\ResuelveCuenta;
+use App\Models\ComprobanteItem;
 use App\Models\Empresa;
 use App\Models\Serie;
+use App\Models\TasaIgv;
 use App\Services\Facturacion\CertificadoService;
 use App\Services\Facturacion\EmpresaService;
+use App\Services\Facturacion\LogoService;
 use App\Services\Facturacion\PruebaConexion;
 use App\Services\Facturacion\SerieService;
 use Illuminate\Validation\Rule;
@@ -31,6 +34,8 @@ class Configurar extends Component
         'sol' => 'Clave SOL',
         'api' => 'API SUNAT',
         'series' => 'Series',
+        'venta' => 'Punto de venta e IGV',
+        'marca' => 'Logo y ticket',
         'whatsapp' => 'WhatsApp',
         'revision' => 'Revisión',
     ];
@@ -46,30 +51,61 @@ class Configurar extends Component
 
     // Datos y domicilio
     public string $razon_social = '';
+
     public string $nombre_comercial = '';
+
     public string $direccion = '';
+
     public string $ubigeo = '';
+
     public string $departamento = '';
+
     public string $provincia = '';
+
     public string $distrito = '';
+
     public string $urbanizacion = '';
+
     public string $cod_establecimiento = '0000';
+
     public string $email = '';
+
     public string $telefono = '';
 
     // Certificado
     public $archivo = null;
+
     public string $certificado_clave = '';
 
     // SOL
     public string $sol_usuario = '';
+
     public string $sol_clave = '';
+
     public string $sol2_usuario = '';
+
     public string $sol2_clave = '';
 
     // API SUNAT
     public string $api_client_id = '';
+
     public string $api_client_secret = '';
+
+    // Punto de venta e IGV
+    public string $pos_tipo = 'ninguno';
+
+    public string $afectacion_defecto = '10';
+
+    public string $regimen_igv = 'general';
+
+    // Logo y ticket
+    public $logo = null;
+
+    public string $color = '';
+
+    public int|string $ticket_ancho = 80;
+
+    public string $ticket_pie = '';
 
     /** @var array<int, array{serie: string, siguiente: int|string, activa: bool}> */
     public array $series = [];
@@ -79,6 +115,7 @@ class Configurar extends Component
     public function mount(Empresa $empresa): void
     {
         $empresa = $this->empresaDeLaCuenta($empresa->id);
+        $this->exigir('ver_config', $empresa);
         $this->empresaId = $empresa->id;
         $this->cargar($empresa);
 
@@ -89,17 +126,20 @@ class Configurar extends Component
 
     private function empresa(): Empresa
     {
-        return $this->empresaDeLaCuenta($this->empresaId);
+        $empresa = $this->empresaDeLaCuenta($this->empresaId);
+        $this->exigir('ver_config', $empresa);
+
+        return $empresa;
     }
 
     private function cargar(Empresa $e): void
     {
         foreach (['razon_social', 'nombre_comercial', 'direccion', 'ubigeo', 'departamento', 'provincia', 'distrito',
-            'urbanizacion', 'email', 'telefono', 'sol_usuario', 'sol2_usuario'] as $campo) {
+            'urbanizacion', 'email', 'telefono', 'pos_tipo', 'afectacion_defecto', 'regimen_igv', 'color', 'ticket_ancho', 'ticket_pie', 'sol_usuario', 'sol2_usuario'] as $campo) {
             $this->{$campo} = (string) $e->{$campo};
         }
         $this->cod_establecimiento = $e->codigoEstablecimiento();
-        $this->reset(['sol_clave', 'sol2_clave', 'api_client_id', 'api_client_secret', 'certificado_clave', 'archivo']);
+        $this->reset(['sol_clave', 'sol2_clave', 'api_client_id', 'api_client_secret', 'certificado_clave', 'archivo', 'logo']);
 
         $this->series = $e->series()->orderBy('ambiente')->orderBy('tipo_doc')->get()
             ->mapWithKeys(fn (Serie $s) => [$s->id => ['serie' => $s->serie, 'siguiente' => $s->siguiente, 'activa' => $s->activa]])
@@ -124,7 +164,7 @@ class Configurar extends Component
 
     public function guardarDatos(): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $this->resetValidation();
         $this->cod_establecimiento = str_pad(preg_replace('/\D/', '', $this->cod_establecimiento) ?: '0', 4, '0', STR_PAD_LEFT);
 
@@ -153,7 +193,7 @@ class Configurar extends Component
 
     public function subirCertificado(CertificadoService $certificados): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $this->resetValidation();
         $this->validate([
             'archivo' => ['required', 'file', 'max:200'],
@@ -187,7 +227,7 @@ class Configurar extends Component
 
     public function generarCertificadoPrueba(CertificadoService $certificados): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $empresa = $this->empresa();
 
         try {
@@ -203,7 +243,7 @@ class Configurar extends Component
 
     public function usarSolDePrueba(): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $empresa = $this->empresa();
 
         if ($empresa->produccion) {
@@ -218,7 +258,7 @@ class Configurar extends Component
 
     public function guardarSol(): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $this->resetValidation();
         $empresa = $this->empresa();
 
@@ -255,7 +295,7 @@ class Configurar extends Component
 
     public function guardarApi(): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $this->resetValidation();
         $this->validate([
             'api_client_id' => ['required', 'string', 'max:100'],
@@ -268,14 +308,14 @@ class Configurar extends Component
 
     public function borrarApi(): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $this->empresa()->update(['api_client_id' => null, 'api_client_secret' => null]);
         $this->listo('Credenciales de la API SUNAT eliminadas.');
     }
 
     public function guardarSeries(): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
         $this->resetValidation();
         $empresa = $this->empresa();
         $filas = $empresa->series()->get()->keyBy('id');
@@ -321,6 +361,100 @@ class Configurar extends Component
         $this->listo('Series guardadas.');
     }
 
+    /** Solo el dueño: cambia lo que la empresa usa para vender, sin borrar lo registrado. */
+    public function guardarPos(EmpresaService $servicio): void
+    {
+        $empresa = $this->empresa();
+        $this->exigir('cambiar_pos', $empresa);
+        $this->resetValidation();
+
+        try {
+            $servicio->cambiarPos($empresa, $this->pos_tipo);
+        } catch (RuntimeException $e) {
+            $this->addError('pos_tipo', $e->getMessage());
+
+            return;
+        }
+
+        $this->listo('Punto de venta actualizado: '.$empresa->posNombre().'.');
+    }
+
+    public function guardarIgv(): void
+    {
+        $empresa = $this->empresa();
+        $this->exigir('configurar', $empresa);
+        $this->resetValidation();
+        $v = $this->validate([
+            'afectacion_defecto' => ['required', Rule::in(array_keys(ComprobanteItem::AFECTACIONES))],
+            'regimen_igv' => ['required', Rule::in(array_keys(TasaIgv::disponibles()))],
+        ]);
+
+        $empresa->update($v);
+        $this->listo('Régimen de IGV guardado. Se aplica a los productos y ventas nuevas; lo ya emitido no cambia.');
+    }
+
+    /** Pasa todos los productos de la empresa al régimen guardado. */
+    public function aplicarIgvAProductos(): void
+    {
+        $empresa = $this->empresa();
+        $this->exigir('configurar', $empresa);
+
+        $n = $empresa->productos()->where('afectacion', '!=', $empresa->afectacion_defecto)
+            ->update(['afectacion' => $empresa->afectacion_defecto]);
+        $this->listo("Se actualizaron {$n} ".($n === 1 ? 'producto' : 'productos').' a '.mb_strtolower(ComprobanteItem::AFECTACIONES[$empresa->afectacion_defecto]).'.');
+    }
+
+    public function subirLogo(LogoService $logos): void
+    {
+        $empresa = $this->empresa();
+        $this->exigir('configurar', $empresa);
+        $this->resetValidation();
+        $this->validate(['logo' => ['required', 'file', 'max:'.LogoService::MAX_KB]], [
+            'logo.required' => 'Elige la imagen de tu logo.', 'logo.max' => 'El logo puede pesar hasta 2 MB.',
+        ]);
+
+        try {
+            $logos->guardar($empresa, (string) $this->logo->get());
+        } catch (RuntimeException $e) {
+            $this->addError('logo', $e->getMessage());
+
+            return;
+        } finally {
+            $this->logo?->delete();
+            $this->logo = null;
+        }
+
+        $this->listo('Logo guardado. Ya aparece en tu menú y en el PDF de tus ventas.');
+    }
+
+    public function quitarLogo(LogoService $logos): void
+    {
+        $empresa = $this->empresa();
+        $this->exigir('configurar', $empresa);
+        $logos->quitar($empresa);
+        $this->listo('Logo eliminado.');
+    }
+
+    public function guardarMarca(): void
+    {
+        $empresa = $this->empresa();
+        $this->exigir('configurar', $empresa);
+        $this->resetValidation();
+        $this->color = mb_strtolower(trim($this->color));
+        $v = $this->validate([
+            'color' => ['nullable', 'regex:/^#[0-9a-f]{6}$/', function ($a, $valor, $fallar) {
+                if (preg_match('/^#[0-9a-f]{6}$/', (string) $valor) && LogoService::contrasteConBlanco($valor) < 4.5) {
+                    $fallar('Ese color es muy claro: el texto blanco no se leería encima. Elige uno más oscuro.');
+                }
+            }],
+            'ticket_ancho' => ['required', Rule::in([58, 80])],
+            'ticket_pie' => ['nullable', 'string', 'max:200'],
+        ], ['color.regex' => 'El color debe tener el formato #163a73.']);
+
+        $empresa->update(['color' => $v['color'] ?: null, 'ticket_ancho' => (int) $v['ticket_ancho'], 'ticket_pie' => trim((string) $v['ticket_pie']) ?: null]);
+        $this->listo('Personalización guardada.');
+    }
+
     public function revisar(PruebaConexion $prueba): void
     {
         $this->revision = $prueba->ejecutar($this->empresa());
@@ -328,7 +462,7 @@ class Configurar extends Component
 
     public function pasarAProduccion(EmpresaService $servicio): void
     {
-        $this->exigirDueno();
+        $this->exigir('configurar', $this->empresa());
 
         try {
             $servicio->pasarAProduccion($this->empresa());
@@ -349,7 +483,12 @@ class Configurar extends Component
         return view('livewire.empresas.configurar', [
             'empresa' => $empresa,
             'pasos' => $empresa->pasos(),
-            'esDueno' => $this->esDueno(),
+            'puedeConfigurar' => $this->puede('configurar', $empresa),
+            'puedeCambiarPos' => $this->puede('cambiar_pos', $empresa),
+            'motivoPos' => $this->seccion === 'venta' ? app(EmpresaService::class)->motivoNoPos($empresa->cuenta, 'market') : null,
+            'regimenes' => $this->seccion === 'venta' ? TasaIgv::disponibles() : [],
+            'productosDistintos' => $this->seccion === 'venta' ? $empresa->productos()->where('afectacion', '!=', $empresa->afectacion_defecto)->count() : 0,
+            'verPlan' => ! auth()->user()->limitadoPorEmpresa(),
             'filasSeries' => $empresa->series()->orderBy('ambiente')->orderBy('tipo_doc')->get(),
         ]);
     }

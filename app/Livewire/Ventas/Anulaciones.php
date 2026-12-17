@@ -38,7 +38,7 @@ class Anulaciones extends Component
 
     private function consulta()
     {
-        $ids = $this->cuenta()->empresas()->withTrashed()->pluck('id');
+        $ids = $this->accesibles()->withTrashed()->pluck('id');
 
         return SunatOperacion::query()
             ->whereIn('empresa_id', $ids)
@@ -48,14 +48,13 @@ class Anulaciones extends Component
 
     public function consultar(int $id, AnulacionService $anulaciones): void
     {
-        abort_unless(in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true), 403);
-
         $op = $this->consulta()->whereKey($id)->first();
 
         if (! $op) {
             return;
         }
 
+        abort_unless(in_array($op->empresa_id, auth()->user()->idsConPermiso('emitir'), true), 403);
         $op = $anulaciones->consultar($op);
         $this->mensaje = $op->estado === 'enviado'
             ? 'SUNAT aún está procesando '.$op->referencia.'. Vuelve a consultar en unos minutos.'
@@ -69,9 +68,9 @@ class Anulaciones extends Component
 
         return view('livewire.ventas.anulaciones', [
             'operaciones' => $ops,
-            'empresas' => $this->cuenta()->empresas()->orderBy('razon_social')->get(['id', 'razon_social']),
+            'empresas' => $this->accesibles()->orderBy('razon_social')->get(['id', 'razon_social']),
             'enCurso' => $ops->contains(fn ($o) => $o->enCurso()),
-            'puedeEmitir' => in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true),
+            'idsEmitir' => auth()->user()->idsConPermiso('emitir'),
             'tipos' => Comprobante::TIPOS,
         ]);
     }

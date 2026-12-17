@@ -3,20 +3,35 @@
 namespace App\Livewire\Cuenta;
 
 use App\Livewire\Empresas\Concerns\ResuelveCuenta;
+use App\Models\Empresa;
 use App\Models\Invitacion;
 use App\Services\EquipoService;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Component;
 use RuntimeException;
 
-/** Usuarios de la cuenta: invitar, cambiar rol, quitar, traspasar y salir. */
+/**
+ * Personas de la cuenta. El dueño administra a todas; el administrador de una
+ * empresa solo ve y maneja a las de sus empresas, sin saber de las demás.
+ */
 class Equipo extends Component
 {
     use ResuelveCuenta;
 
     public string $email = '';
 
-    public string $rol = 'emisor';
+    /** operador | admin (de una empresa) | emisor | lectura (toda la cuenta) */
+    public string $rol = 'operador';
+
+    public string $empresaId = '';
+
+    /** Miembro cuyo acceso se está editando, y lo elegido en el formulario. */
+    public ?int $accesoDe = null;
+
+    public string $accesoRol = '';
+
+    /** @var array<int, string> empresa_id => admin | operador | '' */
+    public array $accesoEmpresas = [];
 
     /** Usuario elegido para recibir la cuenta (traspaso), con confirmación aparte. */
     public ?int $traspasoA = null;
@@ -39,7 +54,9 @@ class Equipo extends Component
 
     public function invitar(EquipoService $equipo): void
     {
-        $this->exigirDueno();
+        $porEmpresa = array_key_exists($this->rol, Empresa::ROLES);
+        $empresa = $porEmpresa ? $this->accesibles()->find((int) $this->empresaId ?: $this->soloEmpresa()) : null;
+        abort_unless($this->esDueno() || ($this->rol === 'operador' && $this->puede('equipo', $empresa)), 403);
         $this->reset(['ok', 'error']);
 
         // Las invitaciones envían correos: tope por cuenta.
@@ -52,12 +69,62 @@ class Equipo extends Component
         RateLimiter::hit($clave, 600);
 
         $email = $this->email;
-        $this->hacer(fn () => $equipo->invitar($this->cuenta(), auth()->user(), $email, $this->rol),
+        $this->hacer(fn () => $equipo->invitar($this->cuenta(), auth()->user(), $email, $this->rol, $empresa),
             'Invitación enviada a '.mb_strtolower(trim($email)).'. Vence en '.Invitacion::DIAS_VIGENCIA.' días.');
 
         if ($this->error === null) {
             $this->reset(['email']);
         }
+    }
+
+    /** Con una sola empresa administrable no hace falta elegirla. */
+    private function soloEmpresa(): ?int
+    {
+        $ids = $this->administrables()->pluck('id');
+
+        return $ids->count() === 1 ? $ids->first() : null;
+    }
+
+    private function administrables()
+    {
+        return $this->accesibles()->whereIn('empresas.id', auth()->user()->idsConPermiso('equipo'))
+            ->orderBy('razon_social')->get(['id', 'cuenta_id', 'razon_social', 'nombre_comercial']);
+    }
+
+    public function editarAcceso(int $userId): void
+    {
+        $this->exigirDueno();
+        $m = $this->cuenta()->usuarios()->findOrFail($userId);
+        $this->reset(['ok', 'error', 'traspasoA']);
+        $this->accesoDe = $m->id;
+        $this->accesoRol = $m->pivot->rol;
+        $this->accesoEmpresas = $m->empresasAsignadas()->get()->mapWithKeys(fn ($e) => [$e->id => $e->pivot->rol])->all();
+    }
+
+    public function cerrarAcceso(): void
+    {
+        $this->reset(['accesoDe', 'accesoRol', 'accesoEmpresas']);
+    }
+
+    public function guardarAcceso(EquipoService $equipo): void
+    {
+        $this->exigirDueno();
+        if (! $this->accesoDe) {
+            return;
+        }
+
+        $this->hacer(fn () => $equipo->definirAcceso($this->cuenta(), auth()->user(), $this->accesoDe, $this->accesoRol, $this->accesoEmpresas), 'Acceso actualizado.');
+
+        if ($this->error === null) {
+            $this->cerrarAcceso();
+        }
+    }
+
+    /** El administrador de una empresa quita a un operador de ella. */
+    public function quitarOperador(int $empresaId, int $userId, EquipoService $equipo): void
+    {
+        $empresa = $this->empresaDeLaCuenta($empresaId);
+        $this->hacer(fn () => $equipo->quitarOperador($empresa, auth()->user(), $userId), 'Se quitó al operador de la empresa.');
     }
 
     public function cancelar(int $id, EquipoService $equipo): void
@@ -105,12 +172,25 @@ class Equipo extends Component
     public function render(EquipoService $equipo)
     {
         $cuenta = $this->cuenta();
+        $administrables = $this->administrables();
+
+        if (auth()->user()->limitadoPorEmpresa()) {
+            abort_if($administrables->isEmpty(), 403);
+
+            return view('livewire.cuenta.equipo-empresa', [
+                'empresas' => $administrables->load(['usuarios' => fn ($q) => $q->orderBy('name')]),
+                'invitaciones' => Invitacion::where('cuenta_id', $cuenta->id)->where('rol_empresa', 'operador')
+                    ->whereIn('empresa_id', $administrables->pluck('id'))->pendientes()->latest()->get()->groupBy('empresa_id'),
+                'libres' => $equipo->cupos($cuenta)['operador']['libres'],
+            ]);
+        }
 
         return view('livewire.cuenta.equipo', [
             'cuenta' => $cuenta,
-            'miembros' => $cuenta->usuarios()->orderByRaw("case when cuenta_user.rol = 'dueno' then 0 else 1 end")->orderBy('name')->get(),
-            'invitaciones' => Invitacion::where('cuenta_id', $cuenta->id)->pendientes()->latest()->get(),
-            'cupo' => $equipo->cupo($cuenta),
+            'miembros' => $cuenta->usuarios()->orderByRaw("case when cuenta_user.rol = 'dueno' then 0 else 1 end")->orderBy('name')->with('empresasAsignadas:id,razon_social,nombre_comercial')->get(),
+            'empresas' => $cuenta->empresas()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial']),
+            'invitaciones' => Invitacion::where('cuenta_id', $cuenta->id)->with('empresa')->pendientes()->latest()->get(),
+            'cupos' => $equipo->cupos($cuenta),
             'esDueno' => $this->esDueno(),
         ]);
     }

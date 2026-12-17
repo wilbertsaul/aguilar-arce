@@ -49,8 +49,7 @@ class AnulacionService
     {
         return match (true) {
             ! $c->esValido() => 'Solo se anulan comprobantes aceptados por SUNAT.',
-            $c->fecha_emision->copy()->startOfDay()->addDays(self::PLAZO_DIAS)->lt(today())
-                => 'Pasó el plazo de '.self::PLAZO_DIAS.' días para anularlo. Emite una nota de crédito.',
+            $c->fecha_emision->copy()->startOfDay()->addDays(self::PLAZO_DIAS)->lt(today()) => 'Pasó el plazo de '.self::PLAZO_DIAS.' días para anularlo. Emite una nota de crédito.',
             $c->ambiente !== $c->empresa?->ambiente() => 'El comprobante es de beta y la empresa ya emite en producción.',
             $c->anulaciones()->whereIn('estado', SunatOperacion::EN_CURSO)->exists() => 'Ya tiene una anulación en proceso.',
             $c->notas()->whereNotIn('estado', ['rechazado', 'anulado'])->exists() => 'Tiene notas de crédito vigentes: anúlalas primero.',
@@ -215,7 +214,7 @@ class AnulacionService
             ->setMtoOperInafectas($c->op_inafectas)
             ->setMtoOtrosCargos(0)
             ->setMtoIGV($c->igv)
-            ->setPorcentajeIgv(CalculoVenta::IGV * 100);
+            ->setPorcentajeIgv($c->tasaIgv() ?? CalculoVenta::TASA_GENERAL);
 
         if ($c->tipo_doc === '07' && ($af = $c->afectado)) {
             $detalle->setDocReferencia((new Document)->setTipoDoc($af->tipo_doc)->setNroDoc($af->serie.'-'.$af->numero));

@@ -15,7 +15,7 @@ class Cuenta extends Model
 {
     protected $table = 'cuentas';
 
-    public const ROLES = ['dueno' => 'Dueño', 'emisor' => 'Emisor', 'lectura' => 'Solo lectura'];
+    public const ROLES = ['dueno' => 'Dueño', 'emisor' => 'Emisor', 'lectura' => 'Solo lectura', 'empresa' => 'Por empresa'];
 
     protected $fillable = [
         'owner_user_id', 'nombre', 'fact_tipo_doc', 'fact_num_doc', 'fact_nombre',
@@ -94,6 +94,12 @@ class Cuenta extends Model
     public function permiteWhatsapp(): bool
     {
         return ! $this->estaSuspendida() && (bool) $this->suscripcionVigente()?->plan?->permite_whatsapp;
+    }
+
+    /** Su plan vigente incluye el punto de venta (Market, Ferretería u Hotel). */
+    public function permitePos(): bool
+    {
+        return ! $this->estaSuspendida() && (bool) $this->suscripcionVigente()?->plan?->permite_pos;
     }
 
     public function documentoFacturacion(): string

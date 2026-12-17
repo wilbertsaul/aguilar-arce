@@ -12,7 +12,7 @@
             </div>
 
             @if ($cuenta && ! ($motivo && ! $invitacion?->vigente()))
-                <p class="text-sm text-byt-grey mt-3 text-center">Te invitaron a la cuenta <strong class="text-byt-navy">{{ $cuenta->nombre }}</strong>
+                <p class="text-sm text-byt-grey mt-3 text-center">Te invitaron a <strong class="text-byt-navy">{{ $invitacion->destino() }}</strong>
                     con el rol <strong class="text-byt-navy">{{ $rol }}</strong>.</p>
             @endif
 
@@ -33,8 +33,9 @@
                     <a href="{{ route('cliente.login') }}" class="btn-byt w-full mt-4 justify-center">Iniciar sesión</a>
                 @else
                     <form method="POST" action="{{ route('invitacion.registro', $token) }}" class="mt-6 space-y-4">@csrf
-                        <div><label class="byt-label">Correo</label><input value="{{ $invitacion->email }}" class="byt-input" disabled></div>
-                        <div><label class="byt-label" for="name">Tu nombre</label><input id="name" name="name" value="{{ old('name') }}" class="byt-input" required maxlength="120" autocomplete="name">
+                        <div><label class="byt-label">Correo</label><input value="{{ $invitacion->email }}" class="byt-input" disabled>
+                            <p class="text-xs text-byt-grey mt-1">Con este correo iniciarás sesión.</p></div>
+                        <div><label class="byt-label" for="name">Usuario</label><input id="name" name="name" value="{{ old('name') }}" class="byt-input" required maxlength="120" autocomplete="name">
                             @error('name')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
                         <div><label class="byt-label" for="password">Contraseña</label><input id="password" name="password" type="password" class="byt-input" required autocomplete="new-password">
                             @error('password')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror

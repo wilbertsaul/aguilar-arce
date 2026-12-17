@@ -29,6 +29,7 @@ class EmpresasTest extends TestCase
     use RefreshDatabase;
 
     private const RUC = '20000000001';   // dígito verificador válido
+
     private const RUC2 = '20100070970';
 
     protected function setUp(): void
@@ -291,7 +292,7 @@ class EmpresasTest extends TestCase
 
         Livewire::actingAs($cuenta->owner)->test(Lista::class, ['cuenta' => $cuenta])
             ->call('abrir')
-            ->set('ruc', self::RUC)->set('razon_social', 'Mi Empresa SAC')
+            ->set('ruc', self::RUC)->set('razon_social', 'Mi Empresa SAC')->set('pos_tipo', 'ninguno')->set('afectacion', '20')
             ->call('crear')
             ->assertRedirect(route('app.empresas.configurar', Empresa::first()));
 

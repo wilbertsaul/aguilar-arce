@@ -113,10 +113,11 @@ class EquipoTest extends TestCase
         $equipo = app(EquipoService::class);
         $this->invitar('a@correo.com');
         $this->invitar('b@correo.com');
+        $this->invitar('c@correo.com');
 
-        // 1 dueño + 2 pendientes = 3: no hay lugar.
-        $this->expectExceptionMessage('Tu plan permite 3 usuarios');
-        $equipo->invitar($this->cuenta, $this->dueno, 'c@correo.com', 'emisor');
+        // 3 pendientes ocupan los 3 lugares; el dueño no cuenta.
+        $this->expectExceptionMessage('Tu plan permite 3 operadores');
+        $equipo->invitar($this->cuenta, $this->dueno, 'd@correo.com', 'emisor');
     }
 
     public function test_no_invita_a_quien_ya_tiene_otra_cuenta_ni_si_no_es_dueno(): void
@@ -156,7 +157,7 @@ class EquipoTest extends TestCase
         $this->cuenta->usuarios()->attach($carla->id, ['rol' => 'emisor']);
 
         $lw = Livewire::actingAs($this->dueno)->test(Equipo::class)
-            ->assertSee('3 de 3 usuarios')->assertSee('Beto')
+            ->assertSee('2 de 3 operadores')->assertSee('Beto')
             ->call('cambiarRol', $beto->id, 'lectura')->assertSet('error', null);
         $this->assertSame('lectura', $beto->fresh()->rolEnCuenta());
 

@@ -624,6 +624,20 @@
         box-shadow: 0 10px 24px -14px rgba(22, 58, 115, 0.4);
     }
 
+    /* Color propio de la empresa (Configuración → Logo y ticket). */
+    .marca-empresa {
+        --color-byt-navy: var(--marca);
+    }
+
+    .marca-empresa .btn-byt {
+        background: var(--marca);
+        box-shadow: none;
+    }
+
+    .marca-empresa .btn-byt-outline {
+        color: var(--marca);
+    }
+
     .byt-card {
         background: #ffffff;
         border: 1px solid #c9d1d9;

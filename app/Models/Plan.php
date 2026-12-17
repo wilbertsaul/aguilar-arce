@@ -12,11 +12,12 @@ class Plan extends Model
     protected $fillable = [
         'nombre', 'slug', 'tipo', 'periodicidad', 'consultas', 'precio',
         'beneficios', 'destacado', 'orden', 'activo',
-        'max_empresas', 'max_usuarios', 'cupo_comprobantes', 'cupo_consultas_doc',
-        'cupo_compras', 'permite_lote', 'permite_whatsapp', 'soporte',
+        'max_empresas', 'max_usuarios', 'max_operadores', 'cupo_comprobantes', 'cupo_consultas_doc',
+        'cupo_compras', 'permite_lote', 'permite_whatsapp', 'permite_pos', 'soporte',
     ];
 
     public const TIPO_DESCARGAS = 'descargas';
+
     public const TIPO_FACTURACION = 'facturacion';
 
     /** Prueba gratuita: no se paga ni se renueva; solo se emite en beta. */
@@ -38,6 +39,8 @@ class Plan extends Model
         'precio' => 'decimal:2',
         'max_empresas' => 'integer',
         'max_usuarios' => 'integer',
+        'max_operadores' => 'integer',
+        'permite_pos' => 'boolean',
         'cupo_comprobantes' => 'integer',
         'cupo_consultas_doc' => 'integer',
         'cupo_compras' => 'integer',
@@ -69,6 +72,19 @@ class Plan extends Model
             'compras' => (int) $this->cupo_compras,
             default => 0,
         };
+    }
+
+    /** Operadores incluidos: si no se indica, uno por cada administrador de empresa. */
+    public function maxOperadores(): int
+    {
+        return (int) ($this->max_operadores ?? $this->max_usuarios);
+    }
+
+    /** Planes activos que incluyen el punto de venta, del más barato al más caro. */
+    public static function nombresConPos(): array
+    {
+        return self::facturacion()->where('activo', true)->where('permite_pos', true)
+            ->orderBy('precio')->pluck('nombre')->unique()->values()->all();
     }
 
     public function esInterno(): bool

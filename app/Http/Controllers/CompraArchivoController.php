@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Livewire\Compras\Lista;
 use App\Models\Lote;
 use App\Models\LoteItem;
 use Illuminate\Http\Request;
@@ -17,20 +18,16 @@ class CompraArchivoController extends Controller
     /** Lote de Compras de una empresa de la cuenta (o 404). */
     private function lote(Request $request, int $lote): Lote
     {
-        $cuenta = $request->attributes->get('cuenta');
-
         return Lote::whereNotNull('empresa_id')
-            ->whereIn('empresa_id', $cuenta->empresas()->withTrashed()->select('id'))
+            ->whereIn('empresa_id', $request->user()->empresasAccesibles()->withTrashed()->select('empresas.id'))
             ->with('empresa')
             ->findOrFail($lote);
     }
 
     public function archivo(Request $request, int $item, string $tipo): Response
     {
-        $cuenta = $request->attributes->get('cuenta');
-
         $item = LoteItem::whereHas('lote', fn ($q) => $q->whereNotNull('empresa_id')
-            ->whereIn('empresa_id', $cuenta->empresas()->withTrashed()->select('id')))
+            ->whereIn('empresa_id', $request->user()->empresasAccesibles()->withTrashed()->select('empresas.id')))
             ->where('estado', 'ok')
             ->findOrFail($item);
 
@@ -101,7 +98,7 @@ class CompraArchivoController extends Controller
                 $item->correlativo,
                 $item->moneda ?: 'PEN',
                 $item->total !== null ? (float) $item->total : '',
-                \App\Livewire\Compras\Lista::ESTADOS[$item->estado] ?? $item->estado,
+                Lista::ESTADOS[$item->estado] ?? $item->estado,
             ]));
         }
 

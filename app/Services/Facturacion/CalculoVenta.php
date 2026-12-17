@@ -9,12 +9,13 @@ namespace App\Services\Facturacion;
  */
 class CalculoVenta
 {
-    public const IGV = 0.18;
+    /** Porcentaje general; la tasa real de cada empresa sale de Empresa::tasaIgv(). */
+    public const TASA_GENERAL = 18.0;
 
     /**
-     * @return array{valor_unitario: float, base: float, igv: float, total: float}
+     * @return array{valor_unitario: float, base: float, igv: float, total: float, tasa_igv: float}
      */
-    public static function linea(float $cantidad, float $precioConIgv, string $afectacion): array
+    public static function linea(float $cantidad, float $precioConIgv, string $afectacion, float $tasa = self::TASA_GENERAL): array
     {
         $total = round($cantidad * $precioConIgv, 2);
 
@@ -24,10 +25,11 @@ class CalculoVenta
                 'base' => $total,
                 'igv' => 0.0,
                 'total' => $total,
+                'tasa_igv' => 0.0,
             ];
         }
 
-        $base = round($total / (1 + self::IGV), 2);
+        $base = round($total / (1 + $tasa / 100), 2);
 
         return [
             // Consistente con la base: SUNAT valida cantidad × valor unitario ≈ valor de venta.
@@ -35,6 +37,7 @@ class CalculoVenta
             'base' => $base,
             'igv' => round($total - $base, 2),
             'total' => $total,
+            'tasa_igv' => $tasa,
         ];
     }
 
@@ -42,12 +45,12 @@ class CalculoVenta
      * @param  list<array{cantidad: float|int|string, precio_unitario: float|int|string, afectacion: string}>  $items
      * @return array{op_gravadas: float, op_exoneradas: float, op_inafectas: float, igv: float, total: float, lineas: list<array>}
      */
-    public static function totales(array $items): array
+    public static function totales(array $items, float $tasa = self::TASA_GENERAL): array
     {
         $t = ['op_gravadas' => 0.0, 'op_exoneradas' => 0.0, 'op_inafectas' => 0.0, 'igv' => 0.0, 'total' => 0.0, 'lineas' => []];
 
         foreach ($items as $item) {
-            $l = self::linea((float) $item['cantidad'], (float) $item['precio_unitario'], (string) $item['afectacion']);
+            $l = self::linea((float) $item['cantidad'], (float) $item['precio_unitario'], (string) $item['afectacion'], $tasa);
             $campo = match ((string) $item['afectacion']) {
                 '20' => 'op_exoneradas',
                 '30' => 'op_inafectas',

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Cuenta;
 use App\Models\Invitacion;
 use App\Models\User;
 use App\Services\EquipoService;
@@ -42,7 +41,7 @@ class InvitacionController extends Controller
             'motivo' => $motivo,
             'usuario' => $user,
             'existe' => $existe,
-            'rol' => $inv ? (Cuenta::ROLES[$inv->rol] ?? $inv->rol) : null,
+            'rol' => $inv?->rolNombre(),
         ]);
     }
 
@@ -57,7 +56,7 @@ class InvitacionController extends Controller
             return back()->withErrors(['invitacion' => $e->getMessage()]);
         }
 
-        return redirect()->route('app.inicio')->with('ok', 'Te uniste a la cuenta '.$inv->cuenta->nombre.'.');
+        return redirect()->route('app.inicio')->with('ok', 'Te uniste a '.$inv->destino().'.');
     }
 
     /** Invitado sin usuario: lo crea con el correo de la invitación y acepta. */
@@ -76,7 +75,7 @@ class InvitacionController extends Controller
         $v = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
-        ], [], ['name' => 'nombre', 'password' => 'contraseña']);
+        ], [], ['name' => 'usuario', 'password' => 'contraseña']);
 
         try {
             $user = DB::transaction(function () use ($inv, $v) {
@@ -100,6 +99,6 @@ class InvitacionController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('app.inicio')->with('ok', 'Bienvenido a la cuenta '.$inv->cuenta->nombre.'.');
+        return redirect()->route('app.inicio')->with('ok', 'Te damos la bienvenida a '.$inv->destino().'.');
     }
 }

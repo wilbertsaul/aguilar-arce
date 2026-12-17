@@ -31,6 +31,11 @@ class Clientes extends Component
 
     public ?string $mensaje = null;
 
+    protected function permisoEditar(): string
+    {
+        return 'clientes';
+    }
+
     public function updating($campo): void
     {
         if (in_array($campo, ['empresa', 'buscar'], true)) {

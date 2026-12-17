@@ -43,6 +43,7 @@
             </thead>
             <tbody>
                 @forelse ($comprobantes as $c)
+                    @php $emite = in_array($c->empresa_id, $idsEmitir, true); $anula = in_array($c->empresa_id, $idsAnular, true); @endphp
                     <tr wire:key="cpe-{{ $c->id }}" class="border-b border-byt-line/60 align-top">
                         <td class="py-3 px-4 whitespace-nowrap">{{ $c->fecha_emision->format('d/m/Y') }}
                             @if ($c->ambiente === 'beta')<span class="block text-[10px] uppercase text-byt-grey">beta</span>@endif</td>
@@ -59,7 +60,7 @@
                             @if ($an = $c->ultimaAnulacion)
                                 @if ($an->enCurso())
                                     <p class="text-xs text-blue-800 mt-1">Anulación en proceso ({{ $an->referencia }})
-                                        @if ($puedeEmitir && $an->estado === 'enviado')<button type="button" wire:click="consultarAnulacion({{ $an->id }})" class="underline font-semibold ml-1">Consultar</button>@endif</p>
+                                        @if ($emite && $an->estado === 'enviado')<button type="button" wire:click="consultarAnulacion({{ $an->id }})" class="underline font-semibold ml-1">Consultar</button>@endif</p>
                                 @elseif (in_array($an->estado, ['rechazado', 'error'], true) && $c->esValido())
                                     <p class="text-xs text-red-700 mt-1 break-words">Anulación no aceptada: {{ $an->sunat_codigo ? $an->sunat_codigo.' ' : '' }}{{ \Illuminate\Support\Str::limit($an->sunat_descripcion, 140) }}</p>
                                 @elseif ($c->estado === 'anulado')
@@ -85,20 +86,20 @@
                                 <a href="{{ route('app.ventas.archivo', [$c->id, 'xml']) }}" class="text-byt-navy font-semibold">XML</a>
                             @endif
                             @if ($c->cdr_path)<a href="{{ route('app.ventas.archivo', [$c->id, 'cdr']) }}" class="text-byt-navy font-semibold">CDR</a>@endif
-                            @if ($puedeEmitir && $c->esValido() && $c->tipo_doc !== '07')
+                            @if ($anula && $c->esValido() && $c->tipo_doc !== '07')
                                 <a href="{{ route('app.ventas.nueva', ['empresa' => $c->empresa_id, 'afecta' => $c->id]) }}" class="text-byt-grey hover:text-byt-navy">Nota de crédito</a>
                             @endif
-                            @if ($puedeEmitir && $c->esValido() && $c->xml_path)
+                            @if ($emite && $c->esValido() && $c->xml_path)
                                 <button type="button" wire:click="abrirCorreo({{ $c->id }})" class="text-byt-navy font-semibold">Correo</button>
                             @endif
-                            @if ($puedeEmitir && $whatsappPlan && $c->esValido() && $c->xml_path && $c->empresa?->whatsappVinculado())
+                            @if ($emite && $whatsappPlan && $c->esValido() && $c->xml_path && $c->empresa?->whatsappVinculado())
                                 <button type="button" wire:click="abrirWhatsapp({{ $c->id }})" class="text-green-700 font-semibold">WhatsApp</button>
                             @endif
-                            @if ($puedeEmitir && $c->esValido() && $c->fecha_emision->gte($plazoAnulacion) && ! $c->ultimaAnulacion?->enCurso()
+                            @if ($anula && $c->esValido() && $c->fecha_emision->gte($plazoAnulacion) && ! $c->ultimaAnulacion?->enCurso()
                                 && $c->ambiente === $c->empresa?->ambiente())
                                 <button type="button" wire:click="abrirAnular({{ $c->id }})" class="text-red-700 font-semibold">Anular</button>
                             @endif
-                            @if ($puedeEmitir && in_array($c->estado, ['error'], true))
+                            @if ($emite && in_array($c->estado, ['error'], true))
                                 <button type="button" wire:click="reenviar({{ $c->id }})" class="text-amber-700 font-semibold">Reenviar</button>
                             @endif
                         </td>

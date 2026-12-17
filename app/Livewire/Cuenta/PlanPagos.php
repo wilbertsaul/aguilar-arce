@@ -22,6 +22,7 @@ class PlanPagos extends Component
 
     public function mount(Cuenta $cuenta): void
     {
+        abort_if(auth()->user()->limitadoPorEmpresa(), 403);
         $this->cuentaId = $cuenta->id;
 
         // Plan elegido en /planes antes de registrarse.
@@ -62,7 +63,7 @@ class PlanPagos extends Component
     {
         $user = auth()->user();
         $cuenta = $user->cuenta();
-        abort_unless($cuenta && $cuenta->id === $this->cuentaId, 403);
+        abort_unless($cuenta && $cuenta->id === $this->cuentaId && ! $user->limitadoPorEmpresa(), 403);
         $vigente = $cuenta->suscripcionVigente();
 
         return view('livewire.cuenta.plan-pagos', [

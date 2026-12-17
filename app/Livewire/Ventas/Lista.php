@@ -50,7 +50,7 @@ class Lista extends Component
 
     private function consulta()
     {
-        $ids = $this->cuenta()->empresas()->withTrashed()->pluck('id');
+        $ids = $this->accesibles()->withTrashed()->pluck('id');
 
         return Comprobante::query()
             ->whereIn('empresa_id', $ids)
@@ -68,11 +68,15 @@ class Lista extends Component
             });
     }
 
+    /** El permiso se revisa en la empresa de ese comprobante: el rol puede variar entre empresas. */
+    private function exigirEn(string $permiso, Comprobante $c): void
+    {
+        abort_unless(in_array($c->empresa_id, auth()->user()->idsConPermiso($permiso), true), 403);
+    }
+
     /** Reintento manual de un comprobante con error de envío. */
     public function reenviar(int $id): void
     {
-        abort_unless(in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true), 403);
-
         $c = $this->consulta()->whereKey($id)->first();
 
         if (! $c || ! in_array($c->estado, ['error', 'pendiente'], true)) {
@@ -80,6 +84,7 @@ class Lista extends Component
 
             return;
         }
+        $this->exigirEn('emitir', $c);
 
         EnviarComprobante::dispatch($c->id);
         $this->mensaje = $c->numeroCompleto().' se volvió a poner en cola de envío.';
@@ -114,8 +119,6 @@ class Lista extends Component
 
     public function enviarWhatsapp(EnvioWhatsApp $envio): void
     {
-        abort_unless(in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true), 403);
-
         // Siempre dentro de las empresas de la cuenta: el id del navegador no basta.
         $c = $this->whatsappId ? $this->consulta()->whereKey($this->whatsappId)->first() : null;
 
@@ -125,6 +128,7 @@ class Lista extends Component
             return;
         }
 
+        $this->exigirEn('emitir', $c);
         $r = $envio->enviar($c, $this->whatsappTelefono);
 
         if (! $r['ok']) {
@@ -166,8 +170,6 @@ class Lista extends Component
 
     public function enviarCorreo(EnvioCorreo $envio): void
     {
-        abort_unless(in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true), 403);
-
         $c = $this->correoId ? $this->consulta()->whereKey($this->correoId)->first() : null;
 
         if (! $c) {
@@ -176,6 +178,7 @@ class Lista extends Component
             return;
         }
 
+        $this->exigirEn('emitir', $c);
         $r = $envio->enviar($c, $this->correoEmail);
 
         if (! $r['ok']) {
@@ -210,8 +213,6 @@ class Lista extends Component
 
     public function anular(AnulacionService $anulaciones): void
     {
-        abort_unless(in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true), 403);
-
         $c = $this->anularId ? $this->consulta()->whereKey($this->anularId)->first() : null;
 
         if (! $c) {
@@ -219,6 +220,8 @@ class Lista extends Component
 
             return;
         }
+
+        $this->exigirEn('anular', $c);
 
         try {
             $op = $anulaciones->anular($c, $this->anularMotivo, auth()->user());
@@ -239,7 +242,7 @@ class Lista extends Component
     public function consultarAnulacion(int $id, AnulacionService $anulaciones): void
     {
         $op = SunatOperacion::query()->whereKey($id)
-            ->whereIn('empresa_id', $this->cuenta()->empresas()->withTrashed()->pluck('id'))->first();
+            ->whereIn('empresa_id', $this->accesibles()->withTrashed()->pluck('id'))->first();
 
         if (! $op) {
             return;
@@ -260,10 +263,12 @@ class Lista extends Component
 
         return view('livewire.ventas.lista', [
             'comprobantes' => $comprobantes,
-            'empresas' => $cuenta->empresas()->orderBy('razon_social')->get(['id', 'razon_social']),
+            'empresas' => $this->accesibles()->orderBy('razon_social')->get(['id', 'razon_social']),
             'enCurso' => $comprobantes->contains(fn ($c) => in_array($c->estado, ['pendiente', 'enviado'], true)
                 || $c->ultimaAnulacion?->enCurso()),
-            'puedeEmitir' => in_array(auth()->user()->rolEnCuenta(), ['dueno', 'emisor'], true),
+            'idsEmitir' => $emitir = auth()->user()->idsConPermiso('emitir'),
+            'idsAnular' => auth()->user()->idsConPermiso('anular'),
+            'puedeEmitir' => $emitir !== [],
             'plazoAnulacion' => today()->subDays(AnulacionService::PLAZO_DIAS),
             'whatsappPlan' => WahaClient::configurado() && $cuenta->permiteWhatsapp(),
         ]);
