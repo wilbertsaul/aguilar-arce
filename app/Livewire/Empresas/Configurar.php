@@ -98,6 +98,12 @@ class Configurar extends Component
 
     public string $regimen_igv = 'general';
 
+    public bool $vende_sin_stock = false;
+
+    public bool $nota_interna = false;
+
+    public string $descuento_max = '10';
+
     // Logo y ticket
     public $logo = null;
 
@@ -138,6 +144,9 @@ class Configurar extends Component
             'urbanizacion', 'email', 'telefono', 'pos_tipo', 'afectacion_defecto', 'regimen_igv', 'color', 'ticket_ancho', 'ticket_pie', 'sol_usuario', 'sol2_usuario'] as $campo) {
             $this->{$campo} = (string) $e->{$campo};
         }
+        $this->vende_sin_stock = (bool) $e->vende_sin_stock;
+        $this->nota_interna = (bool) $e->nota_interna;
+        $this->descuento_max = rtrim(rtrim(number_format((float) $e->descuento_max, 2, '.', ''), '0'), '.');
         $this->cod_establecimiento = $e->codigoEstablecimiento();
         $this->reset(['sol_clave', 'sol2_clave', 'api_client_id', 'api_client_secret', 'certificado_clave', 'archivo', 'logo']);
 
@@ -377,6 +386,22 @@ class Configurar extends Component
         }
 
         $this->listo('Punto de venta actualizado: '.$empresa->posNombre().'.');
+    }
+
+    /** Reglas de venta del punto de venta (dueño o administrador de la empresa). */
+    public function guardarReglasPos(): void
+    {
+        $empresa = $this->empresa();
+        $this->exigir('configurar', $empresa);
+        $this->resetValidation();
+        $v = $this->validate([
+            'vende_sin_stock' => ['boolean'],
+            'nota_interna' => ['boolean'],
+            'descuento_max' => ['required', 'numeric', 'min:0', 'max:100'],
+        ], [], ['descuento_max' => 'descuento máximo']);
+
+        $empresa->update($v);
+        $this->listo('Reglas del punto de venta guardadas.');
     }
 
     public function guardarIgv(): void

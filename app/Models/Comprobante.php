@@ -43,7 +43,7 @@ class Comprobante extends Model
     public const REINTENTABLES = ['pendiente', 'enviado', 'error'];
 
     protected $fillable = [
-        'empresa_id', 'cliente_id', 'user_id', 'tipo_doc', 'serie', 'numero', 'ambiente', 'fecha_emision',
+        'empresa_id', 'venta_id', 'cliente_id', 'user_id', 'tipo_doc', 'serie', 'numero', 'ambiente', 'fecha_emision',
         'fecha_vencimiento', 'moneda', 'forma_pago', 'cli_tipo_doc', 'cli_num_doc', 'cli_nombre', 'cli_direccion',
         'cli_email', 'op_gravadas', 'op_exoneradas', 'op_inafectas', 'igv', 'total', 'observacion',
         'afectado_id', 'motivo_codigo', 'motivo_descripcion', 'estado', 'sunat_codigo', 'sunat_descripcion',

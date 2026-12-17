@@ -48,6 +48,25 @@
                         @foreach (\App\Models\ComprobanteItem::AFECTACIONES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach
                     </select></div>
             </div>
+            <details class="rounded-xl border border-byt-line p-4" @if ($conPos) open @endif>
+                <summary class="text-sm font-semibold text-byt-navy cursor-pointer">Punto de venta y stock</summary>
+                <div class="grid sm:grid-cols-3 gap-4 mt-3">
+                    <div><label class="byt-label">Código de barras</label><input wire:model="form.codigo_barras" class="byt-input" maxlength="30" autocomplete="off" inputmode="numeric">
+                        @error('form.codigo_barras')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+                    <div><label class="byt-label">Costo unitario (opcional)</label><input wire:model="form.costo" type="number" step="0.0001" min="0" class="byt-input">
+                        @error('form.costo')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+                    <label class="flex items-center gap-2 text-sm text-byt-navy self-end pb-2"><input type="checkbox" wire:model.live="form.controla_stock" class="h-4 w-4 accent-byt-navy">Controlar stock</label>
+                    @if ($form['controla_stock'] ?? false)
+                        @if (! $editando)
+                            <div><label class="byt-label">Stock inicial</label><input wire:model="form.stock_inicial" type="number" step="0.001" min="0" class="byt-input">
+                                @error('form.stock_inicial')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
+                        @endif
+                        <div><label class="byt-label">Avisar cuando queden</label><input wire:model="form.stock_minimo" type="number" step="0.001" min="0" class="byt-input"></div>
+                    @endif
+                    <label class="flex items-center gap-2 text-sm text-byt-navy self-end pb-2"><input type="checkbox" wire:model="form.boton_rapido" class="h-4 w-4 accent-byt-navy">Botón rápido en el punto de venta</label>
+                </div>
+                <p class="text-xs text-byt-grey mt-2">Kilogramo, litro y metro se venden con decimales. El stock de un producto ya creado se cambia con "Ajustar stock".</p>
+            </details>
             <div class="flex gap-2">
                 <button type="submit" class="btn-byt">Guardar</button>
                 <button type="button" wire:click="cerrar" class="btn-byt-outline">Cancelar</button>
@@ -59,13 +78,33 @@
         <div class="bg-white rounded-2xl border border-byt-line overflow-x-auto">
             <table class="w-full text-sm min-w-[640px]">
                 <thead class="text-left text-xs uppercase tracking-wide text-byt-grey bg-byt-mist border-b border-byt-line">
-                    <tr><th class="py-3 px-4">Producto</th><th class="pr-3">Unidad</th><th class="pr-3">Afectación</th><th class="pr-3 text-right">Precio c/IGV</th><th class="pr-4"></th></tr>
+                    <tr><th class="py-3 px-4">Producto</th><th class="pr-3">Stock</th><th class="pr-3">Unidad</th><th class="pr-3">Afectación</th><th class="pr-3 text-right">Precio c/IGV</th><th class="pr-4"></th></tr>
                 </thead>
                 <tbody>
                     @forelse ($productos as $p)
                         <tr wire:key="prod-{{ $p->id }}" class="border-b border-byt-line/60 align-top">
                             <td class="py-3 px-4"><p class="font-semibold text-byt-navy">{{ $p->descripcion }}</p>
-                                @if ($p->codigo)<p class="text-xs text-byt-grey">{{ $p->codigo }}</p>@endif</td>
+                                @if ($p->codigo || $p->codigo_barras)<p class="text-xs text-byt-grey">{{ collect([$p->codigo, $p->codigo_barras])->filter()->join(' · ') }}</p>@endif</td>
+                            <td class="py-3 pr-3 whitespace-nowrap">
+                                @if ($p->controla_stock)
+                                    <span class="{{ $p->stockBajo() ? 'text-red-700 font-semibold' : '' }}">{{ \App\Services\Pos\StockService::formato($p->stock) }}</span>
+                                    @if ($p->stockBajo())<p class="text-[11px] text-red-700">Stock bajo</p>@endif
+                                    @if ($ajustando === $p->id)
+                                        <div class="mt-2 space-y-1 min-w-[180px]">
+                                            <input wire:model="ajuste.contado" type="number" step="0.001" min="0" class="byt-input !py-1 text-sm" placeholder="Stock contado">
+                                            <input wire:model="ajuste.motivo" maxlength="150" class="byt-input !py-1 text-sm" placeholder="Motivo (inventario, merma…)">
+                                            @error('ajuste.contado')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+                                            @error('ajuste.motivo')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+                                            <button type="button" wire:click="ajustar({{ $p->id }})" class="text-xs font-semibold text-byt-navy underline">Guardar ajuste</button>
+                                            <button type="button" wire:click="$set('ajustando', null)" class="text-xs underline ml-2">Cancelar</button>
+                                        </div>
+                                    @elseif ($puedeEditar)
+                                        <button type="button" wire:click="$set('ajustando', {{ $p->id }})" class="block text-xs underline text-byt-navy">Ajustar stock</button>
+                                    @endif
+                                @else
+                                    <span class="text-byt-grey">—</span>
+                                @endif
+                            </td>
                             <td class="py-3 pr-3">{{ \App\Models\ComprobanteItem::UNIDADES[$p->unidad] ?? $p->unidad }}</td>
                             <td class="py-3 pr-3">{{ \App\Models\ComprobanteItem::AFECTACIONES[$p->afectacion] ?? $p->afectacion }}</td>
                             <td class="py-3 pr-3 text-right whitespace-nowrap">{{ $p->simboloMoneda() }} {{ number_format($p->precio, 2) }}</td>
@@ -78,7 +117,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-10 text-center text-byt-grey">
+                        <tr><td colspan="6" class="py-10 text-center text-byt-grey">
                             @if (trim($buscar) !== '') Ningún producto coincide con la búsqueda.
                             @elseif ($inactivos) No hay productos desactivados.
                             @else Aún no hay productos. @if ($puedeEditar)<button type="button" wire:click="nuevo" class="underline text-byt-navy">Agrega el primero</button>.@endif

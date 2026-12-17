@@ -38,12 +38,15 @@ class Empresa extends Model
         'anular' => ['dueno', 'emisor', 'admin'],
         'clientes' => ['dueno', 'emisor', 'admin', 'operador'],
         'productos' => ['dueno', 'emisor', 'admin'],
+        // Punto de venta: vender con caja abierta; administrar cajas, stock y descuentos sin tope.
+        'vender' => ['dueno', 'admin', 'operador'],
+        'administrar_pos' => ['dueno', 'admin'],
         'compras' => ['dueno', 'emisor', 'admin', 'operador'],
     ];
 
     protected $fillable = [
         'cuenta_id', 'ruc', 'razon_social', 'nombre_comercial', 'pos_tipo', 'afectacion_defecto', 'regimen_igv', 'logo_path',
-        'color', 'ticket_ancho', 'ticket_pie',
+        'color', 'ticket_ancho', 'ticket_pie', 'vende_sin_stock', 'nota_interna', 'descuento_max',
         'direccion', 'ubigeo', 'departamento', 'provincia', 'distrito', 'urbanizacion',
         'cod_establecimiento', 'email', 'telefono',
         'sunat_estado', 'sunat_condicion', 'sunat_verificado_at',
@@ -69,6 +72,9 @@ class Empresa extends Model
         'produccion' => 'boolean',
         'certificado_prueba' => 'boolean',
         'whatsapp_enabled' => 'boolean',
+        'vende_sin_stock' => 'boolean',
+        'nota_interna' => 'boolean',
+        'descuento_max' => 'float',
         'whatsapp_vinculado_at' => 'datetime',
     ];
 
@@ -155,6 +161,22 @@ class Empresa extends Model
     public function productos(): HasMany
     {
         return $this->hasMany(Producto::class);
+    }
+
+    public function cajas(): HasMany
+    {
+        return $this->hasMany(Caja::class);
+    }
+
+    public function ventas(): HasMany
+    {
+        return $this->hasMany(Venta::class);
+    }
+
+    /** Tiene un punto de venta (market, ferretería u hotel). */
+    public function tienePos(): bool
+    {
+        return filled($this->pos_tipo) && $this->pos_tipo !== 'ninguno';
     }
 
     public function nombreVisible(): string

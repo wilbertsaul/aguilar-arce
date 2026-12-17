@@ -15,6 +15,7 @@ use App\Http\Controllers\InvitacionController;
 use App\Http\Controllers\LoteController;
 use App\Http\Controllers\PagoController;
 use App\Http\Controllers\PaqueteController;
+use App\Http\Controllers\PosTicketController;
 use App\Http\Controllers\RegistroController;
 use App\Http\Controllers\VentaArchivoController;
 use Illuminate\Support\Facades\Route;
@@ -112,6 +113,10 @@ Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(functi
     Route::get('/empresas/{empresa}', [AppCuentaController::class, 'empresa'])->whereNumber('empresa')->name('empresas.configurar');
     Route::get('/empresas/{empresa}/logo', EmpresaLogoController::class)
         ->whereNumber('empresa')->name('empresas.logo');
+    Route::get('/pos', [AppCuentaController::class, 'pos'])->name('pos');
+    Route::get('/pos/caja', [AppCuentaController::class, 'posCaja'])->name('pos.caja');
+    Route::get('/pos/ventas', [AppCuentaController::class, 'posVentas'])->name('pos.ventas');
+    Route::get('/pos/ticket/{venta}', PosTicketController::class)->whereNumber('venta')->middleware('throttle:60,1')->name('pos.ticket');
     Route::get('/ventas', [AppCuentaController::class, 'ventas'])->name('ventas');
     Route::get('/ventas/nueva', [AppCuentaController::class, 'nuevaVenta'])->name('ventas.nueva');
     Route::get('/ventas/anulaciones', [AppCuentaController::class, 'anulaciones'])->name('ventas.anulaciones');

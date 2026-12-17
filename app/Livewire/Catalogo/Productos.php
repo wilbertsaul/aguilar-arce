@@ -5,6 +5,9 @@ namespace App\Livewire\Catalogo;
 use App\Livewire\Catalogo\Concerns\EligeEmpresa;
 use App\Models\ComprobanteItem;
 use App\Models\Producto;
+use App\Models\StockMovimiento;
+use App\Models\VentaItem;
+use App\Services\Pos\StockService;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -35,6 +38,11 @@ class Productos extends Component
 
     public ?string $mensaje = null;
 
+    /** Producto cuyo stock se está ajustando. */
+    public ?int $ajustando = null;
+
+    public array $ajuste = [];
+
     protected function permisoEditar(): string
     {
         return 'productos';
@@ -54,7 +62,8 @@ class Productos extends Component
         $this->resetValidation();
         $this->editando = 0;
         $this->form = ['codigo' => '', 'descripcion' => '', 'unidad' => 'NIU', 'moneda' => 'PEN', 'precio' => '',
-            'afectacion' => $this->empresaElegida()?->afectacion_defecto ?: '10'];
+            'afectacion' => $this->empresaElegida()?->afectacion_defecto ?: '10',
+            'codigo_barras' => '', 'costo' => '', 'controla_stock' => false, 'stock_inicial' => '', 'stock_minimo' => '', 'boton_rapido' => false];
     }
 
     public function editar(int $id): void
@@ -64,7 +73,10 @@ class Productos extends Component
         $this->resetValidation();
         $this->editando = $p->id;
         $this->form = ['codigo' => (string) $p->codigo, 'descripcion' => $p->descripcion, 'unidad' => $p->unidad,
-            'moneda' => $p->moneda, 'precio' => (string) round($p->precio, 4), 'afectacion' => $p->afectacion];
+            'moneda' => $p->moneda, 'precio' => (string) round($p->precio, 4), 'afectacion' => $p->afectacion,
+            'codigo_barras' => (string) $p->codigo_barras, 'costo' => $p->costo > 0 ? (string) round($p->costo, 4) : '',
+            'controla_stock' => $p->controla_stock, 'stock_minimo' => $p->stock_minimo > 0 ? StockService::formato($p->stock_minimo) : '',
+            'boton_rapido' => $p->boton_rapido];
     }
 
     public function cerrar(): void
@@ -91,22 +103,43 @@ class Productos extends Component
             'form.moneda' => ['required', Rule::in(['PEN', 'USD'])],
             'form.precio' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'form.afectacion' => ['required', Rule::in(array_keys(ComprobanteItem::AFECTACIONES))],
+            'form.codigo_barras' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-]+$/',
+                Rule::unique('productos', 'codigo_barras')->where('empresa_id', $empresa->id)->ignore($this->editando ?: null)],
+            'form.costo' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'form.controla_stock' => ['boolean'],
+            'form.stock_inicial' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'form.stock_minimo' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'form.boton_rapido' => ['boolean'],
         ], [
+            'form.codigo_barras.unique' => 'Ya tienes un producto con ese código de barras.',
+            'form.codigo_barras.regex' => 'El código de barras admite letras, números y guion.',
             'form.codigo.unique' => 'Ya tienes un producto con ese código.',
             'form.codigo.regex' => 'El código admite letras, números, punto, guion y guion bajo.',
         ], ['form.descripcion' => 'descripción', 'form.precio' => 'precio'])['form'];
 
         $datos['codigo'] = $datos['codigo'] === '' ? null : $datos['codigo'];
+        $datos['codigo_barras'] = filled($datos['codigo_barras'] ?? null) ? $datos['codigo_barras'] : null;
+        $datos['controla_stock'] = (bool) ($datos['controla_stock'] ?? false);
+        $datos['boton_rapido'] = (bool) ($datos['boton_rapido'] ?? false);
+        $datos['stock_minimo'] = (float) ($datos['stock_minimo'] ?: 0);
+        $costo = filled($datos['costo'] ?? null) ? (float) $datos['costo'] : null;
+        $inicial = (float) ($datos['stock_inicial'] ?? 0);
+        unset($datos['stock_inicial'], $datos['costo']);
 
         if ($this->editando) {
-            $this->consulta()->findOrFail($this->editando)->update($datos);
+            $p = $this->consulta()->findOrFail($this->editando);
+            // El costo de un producto con stock lo mueve el promedio de las compras; aquí solo se fija si no hay stock.
+            $p->update($datos + ($costo !== null && $p->stock <= 0 ? ['costo' => $costo] : []));
         } else {
             if ($empresa->productos()->count() >= self::MAX) {
                 $this->addError('form.descripcion', 'Llegaste al máximo de '.self::MAX.' productos. Desactiva o reutiliza alguno.');
 
                 return;
             }
-            $empresa->productos()->create($datos);
+            $p = $empresa->productos()->create($datos + ['costo' => $costo ?? 0]);
+            if ($p->controla_stock && $inicial > 0) {
+                app(StockService::class)->mover($p, 'inicial', $inicial, 'producto:'.$p->id, auth()->user(), 'Stock inicial', $costo);
+            }
         }
 
         $this->mensaje = 'Producto guardado.';
@@ -122,10 +155,36 @@ class Productos extends Component
         $this->mensaje = $p->activo ? 'Producto activado.' : 'Producto desactivado: ya no aparece al emitir.';
     }
 
+    /** Ajuste de inventario: lleva el stock a lo contado y deja el movimiento en el kardex. */
+    public function ajustar(int $id): void
+    {
+        $this->exigirEditor();
+        $p = $this->consulta()->where('controla_stock', true)->findOrFail($id);
+        $this->resetValidation();
+        $datos = $this->validate([
+            'ajuste.contado' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'ajuste.motivo' => ['required', 'string', 'max:150'],
+        ], [], ['ajuste.contado' => 'stock contado', 'ajuste.motivo' => 'motivo'])['ajuste'];
+
+        app(StockService::class)->ajustarA($p, (float) $datos['contado'], auth()->user(), $datos['motivo']);
+        $this->ajuste = [];
+        $this->ajustando = null;
+        $this->mensaje = 'Stock de '.$p->descripcion.' ajustado.';
+    }
+
     public function eliminar(int $id): void
     {
         $this->exigirEditor();
-        $this->consulta()->findOrFail($id)->delete();
+        $p = $this->consulta()->findOrFail($id);
+        // Lo que ya se vendió o tiene kardex no se borra: se desactiva.
+        if (VentaItem::where('producto_id', $p->id)->exists() || StockMovimiento::where('producto_id', $p->id)->exists()) {
+            $p->update(['activo' => false]);
+            $this->mensaje = 'El producto tiene ventas o movimientos de stock: se desactivó en lugar de borrarlo.';
+            $this->cerrar();
+
+            return;
+        }
+        $p->delete();
         $this->mensaje = 'Producto eliminado. Los comprobantes emitidos no cambian.';
         $this->cerrar();
     }
@@ -146,6 +205,7 @@ class Productos extends Component
                 ->when($b !== '', fn ($q) => $q->where(fn ($q) => $q->where('codigo', 'like', $b.'%')->orWhere('descripcion', 'like', '%'.$b.'%')))
                 ->orderBy('descripcion')->paginate(25),
             'puedeEditar' => $this->puedeEditar(),
+            'conPos' => (bool) $this->empresaElegida()?->tienePos(),
         ]);
     }
 }

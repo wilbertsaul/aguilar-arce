@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class VentaItem extends Model
+{
+    protected $table = 'venta_items';
+
+    protected $fillable = [
+        'venta_id', 'producto_id', 'codigo', 'descripcion', 'unidad', 'cantidad', 'precio_lista', 'descuento',
+        'precio_unitario', 'total', 'afectacion', 'costo',
+    ];
+
+    protected $casts = [
+        'cantidad' => 'float', 'precio_lista' => 'float', 'descuento' => 'float', 'precio_unitario' => 'float',
+        'total' => 'float', 'costo' => 'float',
+    ];
+
+    public function producto(): BelongsTo
+    {
+        return $this->belongsTo(Producto::class);
+    }
+}

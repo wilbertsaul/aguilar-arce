@@ -8,6 +8,7 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Services\Facturacion\CertificadoService;
 use App\Services\Facturacion\EmpresaService;
+use App\Services\Pos\StockService;
 use App\Services\SuscripcionService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -32,8 +33,20 @@ class EquipoPruebaSeeder extends Seeder
 {
     /** RUC ficticios con dígito verificador válido. */
     private const EMPRESAS = [
-        'bodega' => ['ruc' => '20000000079', 'razon_social' => 'BODEGA DE PRUEBA S.A.C.', 'comercial' => 'BODEGA PRUEBA'],
-        'hostal' => ['ruc' => '20000000087', 'razon_social' => 'HOSTAL DE PRUEBA S.A.C.', 'comercial' => 'HOSTAL PRUEBA'],
+        'bodega' => ['ruc' => '20000000079', 'razon_social' => 'BODEGA DE PRUEBA S.A.C.', 'comercial' => 'BODEGA PRUEBA', 'pos' => 'market'],
+        'hostal' => ['ruc' => '20000000087', 'razon_social' => 'HOSTAL DE PRUEBA S.A.C.', 'comercial' => 'HOSTAL PRUEBA', 'pos' => 'ninguno'],
+    ];
+
+    /** Productos del market de prueba: [código de barras, descripción, unidad, precio, costo, stock, botón rápido]. Códigos ficticios. */
+    private const PRODUCTOS = [
+        ['2000000000015', 'ARROZ EXTRA 1 KG', 'NIU', 4.50, 3.40, 40, false],
+        ['2000000000022', 'ACEITE VEGETAL 1 L', 'NIU', 8.90, 7.10, 24, false],
+        ['2000000000039', 'LECHE EVAPORADA 400 G', 'NIU', 4.20, 3.30, 48, false],
+        ['2000000000046', 'GASEOSA 500 ML', 'NIU', 2.50, 1.60, 36, false],
+        ['2000000000053', 'AZUCAR RUBIA 1 KG', 'NIU', 4.80, 3.90, 3, false],
+        [null, 'PAN FRANCES', 'NIU', 0.30, 0.18, null, true],
+        [null, 'PAPA AMARILLA', 'KGM', 3.20, 2.20, null, true],
+        [null, 'TOMATE', 'KGM', 4.00, 2.80, null, true],
     ];
 
     /** usuario => [nombre, rol en la cuenta, empresa, rol en la empresa] */
@@ -68,6 +81,7 @@ class EquipoPruebaSeeder extends Seeder
 
             $cuenta = $this->cuenta($usuarios['dueno']);
             $empresas = array_map(fn ($datos) => $this->empresa($cuenta, $datos), self::EMPRESAS);
+            $this->productosMarket($empresas['bodega']);
 
             foreach (self::PERSONAS as $clave => [, $rolCuenta, $empresa, $rolEmpresa]) {
                 $user = $usuarios[$clave];
@@ -143,6 +157,9 @@ class EquipoPruebaSeeder extends Seeder
             ]);
         }
 
+        // Tipo de punto de venta: en local se fija directo, sin depender de que el plan tenga el POS activo.
+        $empresa->update(['pos_tipo' => $datos['pos']]);
+
         if ($empresa->produccion) {
             return $empresa;
         }
@@ -160,5 +177,22 @@ class EquipoPruebaSeeder extends Seeder
         }
 
         return $empresa->fresh();
+    }
+
+    /** Productos con stock y botones rápidos para probar el punto de venta. No repite lo ya creado. */
+    private function productosMarket(Empresa $empresa): void
+    {
+        foreach (self::PRODUCTOS as [$barras, $descripcion, $unidad, $precio, $costo, $stock, $rapido]) {
+            $producto = $empresa->productos()->firstOrCreate(['descripcion' => $descripcion], [
+                'codigo_barras' => $barras, 'unidad' => $unidad, 'moneda' => 'PEN', 'precio' => $precio, 'costo' => $costo,
+                'afectacion' => $empresa->afectacion_defecto ?: '10', 'controla_stock' => $stock !== null,
+                'stock_minimo' => $stock !== null ? 5 : 0, 'boton_rapido' => $rapido,
+            ]);
+
+            if ($stock !== null) {
+                // El origen es único: volver a ejecutar el seeder no suma stock otra vez.
+                app(StockService::class)->mover($producto, 'inicial', $stock, 'semilla:'.$producto->id, null, 'Stock de prueba', $costo);
+            }
+        }
     }
 }

@@ -1150,6 +1150,20 @@ Orden: la fase 1 va primero. La 2 es independiente. Las fases 4 y 5 necesitan la
 | Pendiente | El aviso SSCO en proveedores e ingreso a almacén llega con el almacén (fase 3). |
 | Pruebas | `ComprasTest` (selección, límite, resumen, fallidos, ZIP, PDF faltante, SSCO) y `SscoTest` (archivos simulados, sin llamar a SUNAT). |
 
+### Fase 3: implementada en parte (rama `feat/pos-fase-1`, sin desplegar)
+
+| Tema | Qué quedó |
+|---|---|
+| Datos | Migración `2026_12_19_000003`: `cajas`, `caja_turnos` (la columna única `abierta_caja_id` impide dos turnos abiertos en una caja), `caja_movimientos`, `ventas` (única por empresa y clave del intento), `venta_items`, `venta_pagos`, `stock_movimientos` (único por producto, tipo y origen), `categorias`; columnas nuevas en `productos`, `empresas` (`vende_sin_stock`, `nota_interna`, `descuento_max`) y `comprobantes.venta_id`. Solo agrega; tiene `down()`. |
+| Permisos | `vender` (dueño, administrador y operador) y `administrar_pos` (dueño y administrador: sin tope de descuento y ven todas las ventas). |
+| Venta | `Pos\VentaService::cobrar()`: precios del catálogo, descuento por línea y total (repartido; la última línea absorbe el redondeo), tope por rol, pago mixto con vuelto solo en efectivo, stock con bloqueo y comprobante por `EmisionService` en la misma transacción. Un doble clic devuelve la misma venta. Si falta stock, cupo o caja, no se crea nada. |
+| Caja | `Pos\CajaService`: apertura con monto inicial, ingresos y egresos con motivo, esperado por medio de pago y cierre con conteo. Solo quien abrió la caja la cierra; cerrada no se edita. |
+| Stock | `Pos\StockService`: kardex que no se edita, costo promedio en entradas, ajuste a lo contado. Productos con código de barras, costo, stock mínimo y botón rápido. Con ventas o kardex, "Eliminar" desactiva. |
+| Pantallas | `app/pos` (buscar o escanear con el foco fijo, botones rápidos, cliente con DNI/RUC, boleta, factura o nota de venta, en espera F4, cobrar F9), `app/pos/caja`, `app/pos/ventas` y ticket de 58/80 mm con QR y hash (`app/pos/ticket/{venta}`). En la empresa: "Reglas de venta". |
+| Estado de la venta | Si SUNAT rechaza el comprobante, la venta se muestra como "Requiere corrección". |
+| Falta de esta fase | Anular o devolver una venta del POS (reponer stock cuando SUNAT acepta la anulación), presentaciones (caja de 100), lotes y vencimientos, bolsas ICBPER (necesita al contador), importar/exportar productos en Excel, ingreso a almacén desde Compras (con el aviso SSCO) y reportes. |
+| Pruebas | `PosTest` (18 casos) y la prueba de aislamiento que recorre todas las rutas `/app`, ahora con una venta del POS. |
+
 ## D10. Riesgos
 
 | Riesgo | Cómo se controla |

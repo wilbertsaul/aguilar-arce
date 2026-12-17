@@ -9,6 +9,7 @@ use App\Livewire\Cuenta\Equipo;
 use App\Livewire\Empresas\Configurar;
 use App\Livewire\Empresas\Lista as EmpresasLista;
 use App\Livewire\Ventas\Lista as VentasLista;
+use App\Models\CajaTurno;
 use App\Models\Comprobante;
 use App\Models\Cuenta;
 use App\Models\Empresa;
@@ -18,6 +19,7 @@ use App\Models\Plan;
 use App\Models\SunatOperacion;
 use App\Models\TasaIgv;
 use App\Models\User;
+use App\Models\Venta;
 use App\Notifications\InvitacionEquipo;
 use App\Services\EquipoService;
 use App\Services\Facturacion\CalculoVenta;
@@ -122,7 +124,14 @@ class UsuariosPorEmpresaTest extends TestCase
         Storage::disk('local')->put('logos/b.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
         $this->b->update(['logo_path' => 'logos/b.png']);
 
-        $ids = ['empresa' => $this->b->id, 'comprobante' => $cB->id, 'operacion' => $op->id, 'item' => $item->id, 'lote' => $lote->id];
+        // Venta del punto de venta de la empresa B (con caja y ticket).
+        $this->b->update(['pos_tipo' => 'market']);
+        $caja = $this->b->cajas()->create(['nombre' => 'Caja 1']);
+        $turno = CajaTurno::create(['empresa_id' => $this->b->id, 'caja_id' => $caja->id, 'user_id' => $this->dueno->id, 'monto_inicial' => 0, 'abierto_at' => now()]);
+        $ventaPos = Venta::create(['empresa_id' => $this->b->id, 'user_id' => $this->dueno->id, 'turno_id' => $turno->id, 'numero' => 1, 'clave' => 'secreta-1',
+            'documento' => '03', 'cli_nombre' => 'HUESPED SECRETO', 'subtotal' => 118, 'total' => 118, 'pagado' => 118, 'comprobante_id' => $cB->id]);
+
+        $ids = ['empresa' => $this->b->id, 'comprobante' => $cB->id, 'operacion' => $op->id, 'item' => $item->id, 'lote' => $lote->id, 'venta' => $ventaPos->id];
         $secretos = ['HOTEL BETA', 'HUESPED SECRETO', 'SUITE PRESIDENCIAL', 'PROVEEDOR SECRETO', 'Grupo Secreto', 'RC-20261219-9', 'BP01-1'];
 
         foreach (['admin', 'operador'] as $rol) {

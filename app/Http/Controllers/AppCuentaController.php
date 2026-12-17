@@ -67,6 +67,21 @@ class AppCuentaController extends Controller
         return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'compras.ssco', 'titulo' => 'Lista SSCO']);
     }
 
+    public function pos(Request $request): View
+    {
+        return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'pos.vender', 'titulo' => 'Punto de venta']);
+    }
+
+    public function posCaja(Request $request): View
+    {
+        return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'pos.caja', 'titulo' => 'Caja']);
+    }
+
+    public function posVentas(Request $request): View
+    {
+        return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'pos.ventas', 'titulo' => 'Ventas del punto de venta']);
+    }
+
     public function anulaciones(Request $request): View
     {
         return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'ventas.anulaciones', 'titulo' => 'Anulaciones']);

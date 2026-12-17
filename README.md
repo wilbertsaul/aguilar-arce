@@ -67,7 +67,7 @@ php artisan db:seed --class=EquipoPruebaSeeder
 ```
 
 Crea la cuenta "Grupo de prueba POS" (plan Intermedio) con dos empresas en beta listas para emitir
-(BODEGA PRUEBA y HOSTAL PRUEBA) y estos usuarios, todos con la contraseña de `USUARIO_PRUEBA_PASSWORD`:
+(BODEGA PRUEBA, con punto de venta Market y productos con stock, y HOSTAL PRUEBA) y estos usuarios, todos con la contraseña de `USUARIO_PRUEBA_PASSWORD`:
 
 | Usuario | Rol |
 |---|---|

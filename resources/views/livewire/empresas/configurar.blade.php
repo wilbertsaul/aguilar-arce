@@ -175,6 +175,21 @@
                 @endif
             </div>
 
+            @if ($empresa->tienePos())
+                <div class="border-t border-byt-line pt-4 space-y-3">
+                    <h2 class="font-semibold text-byt-navy">Reglas de venta</h2>
+                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="vende_sin_stock" class="h-4 w-4 mt-0.5 accent-byt-navy">
+                        <span>Permitir vender sin stock <span class="block text-xs text-byt-grey">Si lo activas, el stock puede quedar en negativo hasta que registres la compra.</span></span></label>
+                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="nota_interna" class="h-4 w-4 mt-0.5 accent-byt-navy">
+                        <span>Permitir nota de venta interna <span class="block text-xs text-byt-grey">Sale impreso «No es comprobante de pago». No reemplaza a la boleta cuando corresponde emitirla.</span></span></label>
+                    <div class="max-w-xs"><label class="byt-label" for="descuento_max">Descuento máximo para operadores (%)</label>
+                        <input id="descuento_max" type="number" min="0" max="100" step="0.01" wire:model="descuento_max" class="byt-input">
+                        @error('descuento_max')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+                        <p class="text-xs text-byt-grey mt-1">El dueño y el administrador de la empresa no tienen tope.</p></div>
+                    <button type="button" wire:click="guardarReglasPos" class="btn-byt">Guardar reglas</button>
+                </div>
+            @endif
+
             <div class="border-t border-byt-line pt-4 space-y-3">
                 <h2 class="font-semibold text-byt-navy">IGV</h2>
                 <div class="grid sm:grid-cols-2 gap-4">
