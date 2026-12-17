@@ -307,6 +307,11 @@ class Lista extends Component
             'puedeConfigurar' => $this->puede('configurar', $empresa),
             'nombrePeriodo' => $compras->periodoValido($this->periodoSire()) ? ComprasService::nombrePeriodo($this->periodoSire()) : null,
             'tipos' => LoteItem::TIPOS,
+            // Ingreso a almacén: solo empresas con punto de venta y permiso de productos.
+            'puedeIngresar' => $empresa && $empresa->tienePos() && $this->puede('productos', $empresa),
+            'ingresadas' => $items && $empresa && $empresa->tienePos()
+                ? \App\Models\Ingreso::where('empresa_id', $empresa->id)->whereIn('lote_item_id', $items->pluck('id'))->pluck('lote_item_id')->flip()
+                : collect(),
             'fallidos' => (int) ($conteo['error'] ?? 0) + (int) ($conteo['sin_credito'] ?? 0),
             'elegidos' => $lote ? ($this->todoElFiltro ? $this->filtrados($lote)->count() : $this->elegidos($lote)->count()) : 0,
             'totalFiltro' => $lote ? $this->filtrados($lote)->count() : 0,

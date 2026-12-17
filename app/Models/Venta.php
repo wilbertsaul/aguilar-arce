@@ -19,10 +19,11 @@ class Venta extends Model
     protected $fillable = [
         'empresa_id', 'user_id', 'turno_id', 'numero', 'clave', 'documento', 'origen', 'estado',
         'cli_tipo_doc', 'cli_num_doc', 'cli_nombre', 'subtotal', 'descuento', 'total', 'pagado', 'vuelto', 'comprobante_id',
+        'forma_pago', 'saldo', 'cotizacion_id',
     ];
 
     protected $casts = [
-        'subtotal' => 'float', 'descuento' => 'float', 'total' => 'float', 'pagado' => 'float', 'vuelto' => 'float',
+        'subtotal' => 'float', 'descuento' => 'float', 'total' => 'float', 'pagado' => 'float', 'vuelto' => 'float', 'saldo' => 'float',
     ];
 
     public function empresa(): BelongsTo
@@ -48,6 +49,11 @@ class Venta extends Model
     public function pagos(): HasMany
     {
         return $this->hasMany(VentaPago::class);
+    }
+
+    public function abonos(): HasMany
+    {
+        return $this->hasMany(Abono::class);
     }
 
     public function comprobante(): BelongsTo

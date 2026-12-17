@@ -15,6 +15,7 @@ use App\Http\Controllers\InvitacionController;
 use App\Http\Controllers\LoteController;
 use App\Http\Controllers\PagoController;
 use App\Http\Controllers\PaqueteController;
+use App\Http\Controllers\CotizacionPdfController;
 use App\Http\Controllers\PosTicketController;
 use App\Http\Controllers\RegistroController;
 use App\Http\Controllers\VentaArchivoController;
@@ -116,6 +117,10 @@ Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(functi
     Route::get('/pos', [AppCuentaController::class, 'pos'])->name('pos');
     Route::get('/pos/caja', [AppCuentaController::class, 'posCaja'])->name('pos.caja');
     Route::get('/pos/ventas', [AppCuentaController::class, 'posVentas'])->name('pos.ventas');
+    Route::get('/pos/cotizaciones', [AppCuentaController::class, 'posCotizaciones'])->name('pos.cotizaciones');
+    Route::get('/pos/cotizaciones/{cotizacion}/pdf', CotizacionPdfController::class)->whereNumber('cotizacion')->middleware('throttle:30,1')->name('pos.cotizacion.pdf');
+    Route::get('/pos/creditos', [AppCuentaController::class, 'posCreditos'])->name('pos.creditos');
+    Route::get('/almacen', [AppCuentaController::class, 'posAlmacen'])->name('almacen');
     Route::get('/pos/ticket/{venta}', PosTicketController::class)->whereNumber('venta')->middleware('throttle:60,1')->name('pos.ticket');
     Route::get('/ventas', [AppCuentaController::class, 'ventas'])->name('ventas');
     Route::get('/ventas/nueva', [AppCuentaController::class, 'nuevaVenta'])->name('ventas.nueva');

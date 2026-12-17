@@ -18,7 +18,7 @@ use Spatie\Permission\Models\Role;
 /**
  * Equipo de prueba para revisar los roles del punto de venta, solo en local.
  *
- * Crea una cuenta con plan Intermedio, dos empresas en beta listas para
+ * Crea una cuenta con plan Intermedio, tres empresas en beta listas para
  * emitir (MODDATOS y certificado autofirmado) y una persona por cada rol:
  * dueño, administrador y operador de cada empresa, emisor y solo lectura.
  *
@@ -35,6 +35,21 @@ class EquipoPruebaSeeder extends Seeder
     private const EMPRESAS = [
         'bodega' => ['ruc' => '20000000079', 'razon_social' => 'BODEGA DE PRUEBA S.A.C.', 'comercial' => 'BODEGA PRUEBA', 'pos' => 'market'],
         'hostal' => ['ruc' => '20000000087', 'razon_social' => 'HOSTAL DE PRUEBA S.A.C.', 'comercial' => 'HOSTAL PRUEBA', 'pos' => 'ninguno'],
+        'ferreteria' => ['ruc' => '20000000095', 'razon_social' => 'FERRETERIA DE PRUEBA S.A.C.', 'comercial' => 'FERRETERIA PRUEBA', 'pos' => 'ferreteria'],
+    ];
+
+    /**
+     * Productos de la ferretería: [código de barras, descripción, unidad, precio, costo, stock, marca, medida, ubicación,
+     * presentaciones [nombre, unidad, factor, código de barras, precio], precio por mayor [desde, precio]]. Códigos ficticios.
+     */
+    private const FERRETERIA = [
+        ['2000000000107', 'CLAVO PARA MADERA 2"', 'NIU', 0.10, 0.05, 2000, 'ACEROS PRUEBA', '2"', 'P1-A',
+            [['Caja x 100', 'BX', 100, '2000000000114', 8.00]], [[200, 0.08]]],
+        [null, 'CABLE THW 14 AWG', 'MTR', 2.20, 1.40, 300, 'CABLES PRUEBA', '14 AWG', 'P2-C',
+            [['Rollo x 100 m', 'NIU', 100, '2000000000121', 190.00]], [[50, 2.00]]],
+        ['2000000000138', 'PINTURA LATEX BLANCO', 'GLL', 38.00, 29.00, 20, 'COLORES PRUEBA', '1 gal', 'P3-A', [], []],
+        ['2000000000145', 'CEMENTO PORTLAND TIPO I 42.5 KG', 'NIU', 31.50, 27.50, 60, 'CEMENTOS PRUEBA', '42.5 kg', 'ALMACEN', [], [[20, 30.00]]],
+        ['2000000000152', 'TUBO PVC 1/2" X 5 M', 'NIU', 9.50, 6.80, 40, 'TUBOS PRUEBA', '1/2"', 'P4-B', [], []],
     ];
 
     /** Productos del market de prueba: [código de barras, descripción, unidad, precio, costo, stock, botón rápido]. Códigos ficticios. */
@@ -56,6 +71,8 @@ class EquipoPruebaSeeder extends Seeder
         'operador.bodega' => ['Operador Bodega', 'empresa', 'bodega', 'operador'],
         'admin.hostal' => ['Administrador Hostal', 'empresa', 'hostal', 'admin'],
         'operador.hostal' => ['Operador Hostal', 'empresa', 'hostal', 'operador'],
+        'admin.ferreteria' => ['Administrador Ferretería', 'empresa', 'ferreteria', 'admin'],
+        'operador.ferreteria' => ['Operador Ferretería', 'empresa', 'ferreteria', 'operador'],
         'emisor' => ['Emisor de prueba', 'emisor', null, null],
         'lectura' => ['Lector de prueba', 'lectura', null, null],
     ];
@@ -82,6 +99,7 @@ class EquipoPruebaSeeder extends Seeder
             $cuenta = $this->cuenta($usuarios['dueno']);
             $empresas = array_map(fn ($datos) => $this->empresa($cuenta, $datos), self::EMPRESAS);
             $this->productosMarket($empresas['bodega']);
+            $this->productosFerreteria($empresas['ferreteria']);
 
             foreach (self::PERSONAS as $clave => [, $rolCuenta, $empresa, $rolEmpresa]) {
                 $user = $usuarios[$clave];
@@ -177,6 +195,26 @@ class EquipoPruebaSeeder extends Seeder
         }
 
         return $empresa->fresh();
+    }
+
+    /** Productos con marca, ubicación, presentaciones y precio por mayor. No repite lo ya creado. */
+    private function productosFerreteria(Empresa $empresa): void
+    {
+        foreach (self::FERRETERIA as [$barras, $descripcion, $unidad, $precio, $costo, $stock, $marca, $medida, $ubicacion, $presentaciones, $mayor]) {
+            $producto = $empresa->productos()->firstOrCreate(['descripcion' => $descripcion], [
+                'codigo_barras' => $barras, 'unidad' => $unidad, 'moneda' => 'PEN', 'precio' => $precio, 'costo' => $costo,
+                'afectacion' => $empresa->afectacion_defecto ?: '10', 'controla_stock' => true, 'stock_minimo' => 5,
+                'marca' => $marca, 'medida' => $medida, 'ubicacion' => $ubicacion,
+            ]);
+            foreach ($presentaciones as [$nombre, $u, $factor, $cb, $p]) {
+                $producto->presentaciones()->firstOrCreate(['nombre' => $nombre],
+                    ['empresa_id' => $empresa->id, 'unidad' => $u, 'factor' => $factor, 'codigo_barras' => $cb, 'precio' => $p]);
+            }
+            foreach ($mayor as [$desde, $p]) {
+                $producto->preciosMayor()->firstOrCreate(['desde' => $desde], ['precio' => $p]);
+            }
+            app(StockService::class)->mover($producto, 'inicial', $stock, 'semilla:'.$producto->id, null, 'Stock de prueba', $costo);
+        }
     }
 
     /** Productos con stock y botones rápidos para probar el punto de venta. No repite lo ya creado. */

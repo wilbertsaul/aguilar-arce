@@ -66,8 +66,9 @@ Para revisar lo que ve cada rol (dueño, administrador y operador de empresa, em
 php artisan db:seed --class=EquipoPruebaSeeder
 ```
 
-Crea la cuenta "Grupo de prueba POS" (plan Intermedio) con dos empresas en beta listas para emitir
-(BODEGA PRUEBA, con punto de venta Market y productos con stock, y HOSTAL PRUEBA) y estos usuarios, todos con la contraseña de `USUARIO_PRUEBA_PASSWORD`:
+Crea la cuenta "Grupo de prueba POS" (plan Intermedio) con tres empresas en beta listas para emitir
+(BODEGA PRUEBA, con punto de venta Market y productos con stock; HOSTAL PRUEBA; y FERRETERIA PRUEBA, con presentaciones,
+precios por mayor y ubicaciones) y estos usuarios, todos con la contraseña de `USUARIO_PRUEBA_PASSWORD`:
 
 | Usuario | Rol |
 |---|---|
@@ -76,6 +77,8 @@ Crea la cuenta "Grupo de prueba POS" (plan Intermedio) con dos empresas en beta 
 | `operador.bodega@prueba.test` | Operador de BODEGA PRUEBA |
 | `admin.hostal@prueba.test` | Administrador de HOSTAL PRUEBA |
 | `operador.hostal@prueba.test` | Operador de HOSTAL PRUEBA |
+| `admin.ferreteria@prueba.test` | Administrador de FERRETERIA PRUEBA |
+| `operador.ferreteria@prueba.test` | Operador de FERRETERIA PRUEBA |
 | `emisor@prueba.test` | Emisor (todas las empresas) |
 | `lectura@prueba.test` | Solo lectura (todas las empresas) |
 

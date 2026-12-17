@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Producto o servicio del catálogo de una empresa. El precio incluye IGV. */
 class Producto extends Model
@@ -11,7 +12,7 @@ class Producto extends Model
     protected $table = 'productos';
 
     protected $fillable = [
-        'empresa_id', 'tipo', 'codigo', 'codigo_barras', 'categoria_id', 'marca', 'descripcion', 'unidad', 'moneda', 'precio',
+        'empresa_id', 'tipo', 'codigo', 'codigo_barras', 'categoria_id', 'marca', 'modelo', 'medida', 'ubicacion', 'descripcion', 'unidad', 'moneda', 'precio',
         'costo', 'controla_stock', 'stock', 'stock_minimo', 'boton_rapido', 'afectacion', 'activo',
     ];
 
@@ -26,7 +27,27 @@ class Producto extends Model
     ];
 
     /** Unidades que se venden con decimales (peso, longitud, volumen). */
-    public const UNIDADES_DECIMALES = ['KGM', 'MTR', 'LTR'];
+    public const UNIDADES_DECIMALES = ['KGM', 'MTR', 'LTR', 'GLL', 'MTK'];
+
+    public function presentaciones(): HasMany
+    {
+        return $this->hasMany(ProductoPresentacion::class)->orderBy('factor');
+    }
+
+    public function preciosMayor(): HasMany
+    {
+        return $this->hasMany(ProductoPrecio::class)->orderBy('desde');
+    }
+
+    /** Precio unitario con IGV para esa cantidad: el de mayor más alto alcanzado, o el normal. */
+    public function precioPara(float $cantidad): float
+    {
+        $mayor = $this->relationLoaded('preciosMayor')
+            ? $this->preciosMayor->filter(fn ($p) => $p->desde <= $cantidad + 0.00001)->sortByDesc('desde')->first()
+            : $this->preciosMayor()->where('desde', '<=', $cantidad + 0.00001)->reorder('desde', 'desc')->first();
+
+        return $mayor ? $mayor->precio : $this->precio;
+    }
 
     public function categoria(): BelongsTo
     {

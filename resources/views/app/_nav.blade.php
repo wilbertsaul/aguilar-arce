@@ -9,6 +9,7 @@
         ['ruta' => 'app.compras', 'activa' => 'app.compras*', 'icono' => 'shopping_cart', 'texto' => 'Compras'],
         ['ruta' => 'app.clientes', 'icono' => 'group', 'texto' => 'Clientes'],
         ['ruta' => 'app.productos', 'icono' => 'inventory_2', 'texto' => 'Productos'],
+        ['ruta' => 'app.almacen', 'icono' => 'warehouse', 'texto' => 'Almacén'],
         ['ruta' => 'app.empresas', 'icono' => 'apartment', 'texto' => 'Empresas', 'activa' => 'app.empresas*'],
         ['ruta' => 'app.equipo', 'icono' => 'manage_accounts', 'texto' => 'Equipo'],
         ['ruta' => 'app.plan', 'icono' => 'workspace_premium', 'texto' => 'Plan y pagos'],
@@ -16,6 +17,7 @@
     // El menú solo evita enlaces muertos: cada ruta vuelve a revisar el permiso.
     $ocultas = array_filter([
         'app.pos' => ! $yo->empresasAccesibles()->whereIn('empresas.id', $yo->idsConPermiso('vender'))->whereNotNull('pos_tipo')->where('pos_tipo', '!=', 'ninguno')->exists(),
+        'app.almacen' => ! $yo->empresasAccesibles()->whereIn('empresas.id', $yo->idsConPermiso('productos'))->whereNotNull('pos_tipo')->where('pos_tipo', '!=', 'ninguno')->exists(),
         'app.plan' => $limitado,
         'app.equipo' => $limitado && $yo->idsConPermiso('equipo') === [],
         'app.empresas' => $limitado && $yo->idsConPermiso('ver_config') === [],

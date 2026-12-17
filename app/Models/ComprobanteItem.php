@@ -9,7 +9,8 @@ class ComprobanteItem extends Model
     protected $table = 'comprobante_items';
 
     /** Catálogo 03 (las más usadas). */
-    public const UNIDADES = ['NIU' => 'Unidad', 'ZZ' => 'Servicio', 'KGM' => 'Kilogramo', 'LTR' => 'Litro', 'MTR' => 'Metro', 'BX' => 'Caja', 'HUR' => 'Hora'];
+    public const UNIDADES = ['NIU' => 'Unidad', 'ZZ' => 'Servicio', 'KGM' => 'Kilogramo', 'LTR' => 'Litro', 'MTR' => 'Metro', 'BX' => 'Caja', 'HUR' => 'Hora',
+        'GLL' => 'Galón', 'MTK' => 'Metro cuadrado', 'PK' => 'Paquete', 'DZN' => 'Docena'];
 
     /** Catálogo 07 (operaciones onerosas). */
     public const AFECTACIONES = ['10' => 'Gravado', '20' => 'Exonerado', '30' => 'Inafecto'];

@@ -10,12 +10,12 @@ class VentaItem extends Model
     protected $table = 'venta_items';
 
     protected $fillable = [
-        'venta_id', 'producto_id', 'codigo', 'descripcion', 'unidad', 'cantidad', 'precio_lista', 'descuento',
+        'venta_id', 'producto_id', 'presentacion_id', 'factor', 'codigo', 'descripcion', 'unidad', 'cantidad', 'precio_lista', 'descuento',
         'precio_unitario', 'total', 'afectacion', 'costo',
     ];
 
     protected $casts = [
-        'cantidad' => 'float', 'precio_lista' => 'float', 'descuento' => 'float', 'precio_unitario' => 'float',
+        'cantidad' => 'float', 'factor' => 'float', 'precio_lista' => 'float', 'descuento' => 'float', 'precio_unitario' => 'float',
         'total' => 'float', 'costo' => 'float',
     ];
 

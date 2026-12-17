@@ -65,7 +65,47 @@
                     @endif
                     <label class="flex items-center gap-2 text-sm text-byt-navy self-end pb-2"><input type="checkbox" wire:model="form.boton_rapido" class="h-4 w-4 accent-byt-navy">Botón rápido en el punto de venta</label>
                 </div>
-                <p class="text-xs text-byt-grey mt-2">Kilogramo, litro y metro se venden con decimales. El stock de un producto ya creado se cambia con "Ajustar stock".</p>
+                <div class="grid sm:grid-cols-4 gap-4 mt-4">
+                    <div><label class="byt-label">Marca</label><input wire:model="form.marca" class="byt-input" maxlength="60"></div>
+                    <div><label class="byt-label">Modelo</label><input wire:model="form.modelo" class="byt-input" maxlength="60"></div>
+                    <div><label class="byt-label">Medida</label><input wire:model="form.medida" class="byt-input" maxlength="40" placeholder='1/2", 3 m…'></div>
+                    <div><label class="byt-label">Ubicación</label><input wire:model="form.ubicacion" class="byt-input" maxlength="40" placeholder="Pasillo 3, estante B"></div>
+                </div>
+                <p class="text-xs text-byt-grey mt-2">Kilogramo, litro, metro, galón y metro cuadrado se venden con decimales. El stock de un producto ya creado se cambia con "Ajustar stock" o con un ingreso en Almacén.</p>
+
+                <div class="mt-4 space-y-2">
+                    <p class="text-sm font-semibold text-byt-navy">Presentaciones <span class="font-normal text-byt-grey">(p. ej. caja × 100; el stock se lleva en la unidad base)</span></p>
+                    @foreach ($form['presentaciones'] ?? [] as $i => $r)
+                        <div class="grid grid-cols-2 sm:grid-cols-[1.4fr_1fr_.8fr_1.2fr_.9fr_auto] gap-2 items-start" wire:key="pres-{{ $i }}">
+                            <input wire:model="form.presentaciones.{{ $i }}.nombre" class="byt-input !py-1.5 text-sm" maxlength="40" placeholder="Nombre (Caja x 100)" aria-label="Nombre de la presentación">
+                            <select wire:model="form.presentaciones.{{ $i }}.unidad" class="byt-input !py-1.5 text-sm" aria-label="Unidad SUNAT">
+                                @foreach (\App\Models\ComprobanteItem::UNIDADES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach
+                            </select>
+                            <input wire:model="form.presentaciones.{{ $i }}.factor" type="number" step="0.0001" min="0" class="byt-input !py-1.5 text-sm" placeholder="Contiene" aria-label="Unidades base que contiene">
+                            <input wire:model="form.presentaciones.{{ $i }}.codigo_barras" class="byt-input !py-1.5 text-sm" maxlength="30" placeholder="Código de barras" aria-label="Código de barras de la presentación">
+                            <input wire:model="form.presentaciones.{{ $i }}.precio" type="number" step="0.0001" min="0" class="byt-input !py-1.5 text-sm" placeholder="Precio" aria-label="Precio de la presentación">
+                            <button type="button" wire:click="quitarFila('presentaciones', {{ $i }})" class="text-red-700 text-sm px-2 py-1.5" aria-label="Quitar presentación">✕</button>
+                            @foreach (['nombre', 'factor', 'codigo_barras', 'precio'] as $c)@error("form.presentaciones.$i.$c")<p class="text-xs text-red-600 col-span-full">{{ $message }}</p>@enderror @endforeach
+                        </div>
+                    @endforeach
+                    <button type="button" wire:click="agregarPresentacion" class="text-sm underline text-byt-navy">+ Agregar presentación</button>
+                </div>
+
+                <div class="mt-4 space-y-2">
+                    <p class="text-sm font-semibold text-byt-navy">Precio por mayor <span class="font-normal text-byt-grey">(precio unitario desde cierta cantidad)</span></p>
+                    @foreach ($form['mayor'] ?? [] as $i => $m)
+                        <div class="flex flex-wrap gap-2 items-center" wire:key="may-{{ $i }}">
+                            <span class="text-sm">Desde</span>
+                            <input wire:model="form.mayor.{{ $i }}.desde" type="number" step="0.0001" min="0" class="byt-input !py-1.5 text-sm w-28" aria-label="Desde cantidad">
+                            <span class="text-sm">a</span>
+                            <input wire:model="form.mayor.{{ $i }}.precio" type="number" step="0.0001" min="0" class="byt-input !py-1.5 text-sm w-28" aria-label="Precio unitario por mayor">
+                            <span class="text-sm">c/u</span>
+                            <button type="button" wire:click="quitarFila('mayor', {{ $i }})" class="text-red-700 text-sm px-2" aria-label="Quitar precio por mayor">✕</button>
+                            @foreach (['desde', 'precio'] as $c)@error("form.mayor.$i.$c")<p class="text-xs text-red-600 w-full">{{ $message }}</p>@enderror @endforeach
+                        </div>
+                    @endforeach
+                    <button type="button" wire:click="agregarMayor" class="text-sm underline text-byt-navy">+ Agregar precio por mayor</button>
+                </div>
             </details>
             <div class="flex gap-2">
                 <button type="submit" class="btn-byt">Guardar</button>

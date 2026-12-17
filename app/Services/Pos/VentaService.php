@@ -4,6 +4,7 @@ namespace App\Services\Pos;
 
 use App\Models\CajaTurno;
 use App\Models\Comprobante;
+use App\Models\Cotizacion;
 use App\Models\Empresa;
 use App\Models\Producto;
 use App\Models\Serie;
@@ -53,14 +54,25 @@ class VentaService
             return $previa;
         }
 
+        unset($d['revisar_stock']);    // solo las cotizaciones omiten la revisión de stock
         $turno = $this->validarContexto($empresa, $user, $d);
-        [$lineas, $subtotal, $descuentoTotal] = $this->calcular($empresa, $user, $d);
+        $cotizacion = $this->cotizacion($empresa, $d);
+        if ($cotizacion) {
+            $d = $this->desdeCotizacion($cotizacion, $d);
+        }
+        [$lineas, $subtotal, $descuentoTotal] = $this->lineas($empresa, $user, $d, $cotizacion !== null);
         $total = round(array_sum(array_column($lineas, 'total')), 2);
-        [$pagos, $pagado, $vuelto] = $this->pagos($d['pagos'] ?? [], $total);
+        $credito = ($d['forma_pago'] ?? 'contado') === 'credito';
+        $cuotas = $credito ? $this->cuotas($d, $total) : [];
+        [$pagos, $pagado, $vuelto] = $credito ? [[], 0.0, 0.0] : $this->pagos($d['pagos'] ?? [], $total);
         $cliente = $this->cliente($d);
 
         try {
-            return DB::transaction(function () use ($empresa, $user, $d, $turno, $lineas, $subtotal, $descuentoTotal, $total, $pagos, $pagado, $vuelto, $cliente, $clave) {
+            return DB::transaction(function () use ($empresa, $user, $d, $turno, $lineas, $subtotal, $descuentoTotal, $total, $pagos, $pagado, $vuelto, $cliente, $clave, $credito, $cuotas, $cotizacion) {
+                if ($cotizacion && Cotizacion::whereKey($cotizacion->id)->where('estado', 'vigente')->lockForUpdate()->doesntExist()) {
+                    throw new RuntimeException('La cotización ya se vendió o se anuló.');
+                }
+
                 // Numeración interna sin huecos ni repetidos.
                 Empresa::whereKey($empresa->id)->lockForUpdate()->first();
                 $numero = (int) $empresa->ventas()->max('numero') + 1;
@@ -70,13 +82,14 @@ class VentaService
                     'clave' => $clave, 'documento' => $d['documento'], 'estado' => 'cobrada',
                     'cli_tipo_doc' => $cliente['tipo_doc'], 'cli_num_doc' => $cliente['num_doc'], 'cli_nombre' => $cliente['nombre'],
                     'subtotal' => $subtotal, 'descuento' => $descuentoTotal, 'total' => $total, 'pagado' => $pagado, 'vuelto' => $vuelto,
+                    'forma_pago' => $credito ? 'credito' : 'contado', 'saldo' => $credito ? $total : 0, 'cotizacion_id' => $cotizacion?->id,
                 ]);
 
                 // Se bloquean los productos en orden de id para que dos cajas no se crucen.
                 foreach (collect($lineas)->sortBy('producto_id') as $l) {
                     $item = $venta->items()->create(array_diff_key($l, ['producto' => 1]));
                     if ($l['producto']->controla_stock) {
-                        $this->stock->mover($l['producto'], 'venta', -$l['cantidad'], 'venta_item:'.$item->id, $user,
+                        $this->stock->mover($l['producto'], 'venta', -round($l['cantidad'] * $l['factor'], 4), 'venta_item:'.$item->id, $user,
                             $venta->numeroInterno(), null, $empresa->vende_sin_stock);
                     }
                 }
@@ -85,8 +98,10 @@ class VentaService
                     $venta->pagos()->create($p + ['turno_id' => $turno->id]);
                 }
 
+                $cotizacion?->update(['estado' => 'convertida', 'venta_id' => $venta->id]);
+
                 if ($d['documento'] !== 'NV') {
-                    $c = $this->emitir($empresa, $user, $venta, $lineas, $cliente);
+                    $c = $this->emitir($empresa, $user, $venta, $lineas, $cliente, $cuotas);
                     $c->forceFill(['venta_id' => $venta->id])->save();
                     $venta->update(['comprobante_id' => $c->id]);
                 }
@@ -146,12 +161,14 @@ class VentaService
     }
 
     /**
-     * Precios del catálogo, descuentos con tope por rol y reparto del
-     * descuento total entre las líneas (la última absorbe el redondeo).
+     * Líneas con precios de la base: presentación, precio por mayor o el
+     * precio fijado en una cotización. Descuentos con tope por rol y reparto
+     * del descuento total (la última línea absorbe el redondeo). También lo
+     * usan las cotizaciones.
      *
      * @return array{0: list<array>, 1: float, 2: float}
      */
-    private function calcular(Empresa $empresa, User $user, array $d): array
+    public function lineas(Empresa $empresa, User $user, array $d, bool $preciosFijos = false): array
     {
         $items = array_values($d['items'] ?? []);
         if ($items === [] || count($items) > self::MAX_ITEMS) {
@@ -159,37 +176,55 @@ class VentaService
         }
 
         $productos = Producto::where('empresa_id', $empresa->id)->where('activo', true)
-            ->whereIn('id', array_map(fn ($i) => (int) ($i['producto_id'] ?? 0), $items))->get()->keyBy('id');
+            ->whereIn('id', array_map(fn ($i) => (int) ($i['producto_id'] ?? 0), $items))
+            ->with(['presentaciones' => fn ($q) => $q->where('activa', true), 'preciosMayor'])->get()->keyBy('id');
 
         $lineas = [];
+        $base = [];
         foreach ($items as $n => $i) {
             $p = $productos[(int) ($i['producto_id'] ?? 0)] ?? $this->fallar("items.{$n}", 'Un producto ya no está disponible. Quítalo y vuelve a agregarlo.');
-            $cantidad = round((float) ($i['cantidad'] ?? 0), $p->admiteDecimales() ? 3 : 0);
+            $pres = null;
+            if (filled($i['presentacion_id'] ?? null)) {
+                $pres = $p->presentaciones->firstWhere('id', (int) $i['presentacion_id'])
+                    ?? $this->fallar("items.{$n}", "La presentación de {$p->descripcion} ya no está disponible.");
+            }
 
-            if ($cantidad <= 0 || $cantidad > 99999 || (! $p->admiteDecimales() && floor((float) ($i['cantidad'] ?? 0)) != (float) ($i['cantidad'] ?? 0))) {
+            $unidad = $pres?->unidad ?? $p->unidad;
+            $decimales = in_array($unidad, Producto::UNIDADES_DECIMALES, true);
+            $pedida = (float) ($i['cantidad'] ?? 0);
+            $cantidad = round($pedida, $decimales ? 4 : 0);
+            if ($cantidad <= 0 || $cantidad > 99999 || (! $decimales && floor($pedida) != $pedida)) {
                 $this->fallar("items.{$n}", "Cantidad no válida para {$p->descripcion}.");
             }
             if ($p->moneda !== 'PEN') {
                 $this->fallar("items.{$n}", "{$p->descripcion} tiene precio en dólares: el punto de venta cobra en soles.");
             }
 
-            // Aviso temprano; la comprobación definitiva se hace con el producto bloqueado.
-            $pedido = array_sum(array_map(fn ($x) => (int) ($x['producto_id'] ?? 0) === $p->id ? (float) ($x['cantidad'] ?? 0) : 0, $items));
-            if ($p->controla_stock && ! $empresa->vende_sin_stock && $pedido > $p->stock + 0.00001) {
-                $this->fallar("items.{$n}", "Stock insuficiente de {$p->descripcion}: quedan ".StockService::formato($p->stock).'.');
-            }
-
-            $importe = round($cantidad * $p->precio, 2);
-            $desc = round(max(0, (float) ($i['descuento'] ?? 0)), 2);
-            if ($desc >= $importe) {
+            $factor = $pres?->factor ?? 1.0;
+            $base[$p->id] = ($base[$p->id] ?? 0) + $cantidad * $factor;
+            $precioLista = $preciosFijos ? (float) $i['precio_fijo'] : ($pres ? $pres->precio : $p->precioPara($cantidad));
+            $importe = round($cantidad * $precioLista, 2);
+            $desc = $preciosFijos ? 0.0 : round(max(0, (float) ($i['descuento'] ?? 0)), 2);
+            if ($importe <= 0 || $desc >= $importe) {
                 $this->fallar("items.{$n}", "El descuento de {$p->descripcion} no puede ser igual o mayor que su importe.");
             }
 
-            $lineas[] = ['producto' => $p, 'importe' => $importe, 'desc' => $desc, 'cantidad' => $cantidad];
+            $lineas[] = ['producto' => $p, 'presentacion' => $pres, 'factor' => $factor, 'unidad' => $unidad, 'precio_lista' => $precioLista,
+                'importe' => $importe, 'desc' => $desc, 'cantidad' => $cantidad];
+        }
+
+        // Aviso temprano de stock; la comprobación definitiva se hace con el producto bloqueado.
+        if (($d['revisar_stock'] ?? true) && ! $empresa->vende_sin_stock) {
+            foreach ($base as $id => $cant) {
+                $p = $productos[$id];
+                if ($p->controla_stock && $cant > $p->stock + 0.00001) {
+                    $this->fallar('items', "Stock insuficiente de {$p->descripcion}: quedan ".StockService::formato($p->stock).'.');
+                }
+            }
         }
 
         $subtotal = round(array_sum(array_column($lineas, 'importe')), 2);
-        $descTotal = round(max(0, (float) ($d['descuento'] ?? 0)), 2);
+        $descTotal = $preciosFijos ? 0.0 : round(max(0, (float) ($d['descuento'] ?? 0)), 2);
         $neto = round($subtotal - array_sum(array_column($lineas, 'desc')), 2);
 
         if ($descTotal >= $neto) {
@@ -197,32 +232,35 @@ class VentaService
         }
 
         $descuentos = round(array_sum(array_column($lineas, 'desc')) + $descTotal, 2);
-        if (! $user->puede('administrar_pos', $empresa) && $descuentos > round($subtotal * $empresa->descuento_max / 100, 2) + 0.001) {
+        if (! $preciosFijos && ! $user->puede('administrar_pos', $empresa) && $descuentos > round($subtotal * $empresa->descuento_max / 100, 2) + 0.001) {
             $this->fallar('descuento', 'Tu descuento máximo es '.rtrim(rtrim(number_format($empresa->descuento_max, 2), '0'), '.').'% del total.');
         }
 
-        // Reparto proporcional del descuento total.
         $tasa = $empresa->tasaIgv();
         $resto = $descTotal;
         $resultado = [];
         foreach ($lineas as $n => $l) {
-            $base = $l['importe'] - $l['desc'];
-            $parte = $n === array_key_last($lineas) ? $resto : round($descTotal * $base / $neto, 2);
+            $neta = $l['importe'] - $l['desc'];
+            $parte = $n === array_key_last($lineas) ? $resto : round($descTotal * $neta / $neto, 2);
             $resto = round($resto - $parte, 2);
-            $final = round($base - $parte, 2);
+            $final = round($neta - $parte, 2);
 
             if ($final < 0.01) {
                 $this->fallar('descuento', "Con ese descuento, {$l['producto']->descripcion} quedaría en cero.");
             }
 
-            $precio = round($final / $l['cantidad'], 6);
+            $precio = $preciosFijos ? round($l['precio_lista'], 6) : round($final / $l['cantidad'], 6);
             $calc = CalculoVenta::linea($l['cantidad'], $precio, $l['producto']->afectacion, $tasa);
             $p = $l['producto'];
 
             $resultado[] = [
-                'producto' => $p, 'producto_id' => $p->id, 'codigo' => $p->codigo, 'descripcion' => $p->descripcion, 'unidad' => $p->unidad,
-                'cantidad' => $l['cantidad'], 'precio_lista' => $p->precio, 'descuento' => round($l['importe'] - $calc['total'], 2),
-                'precio_unitario' => $precio, 'total' => $calc['total'], 'afectacion' => $p->afectacion, 'costo' => $p->costo,
+                'producto' => $p, 'producto_id' => $p->id, 'presentacion_id' => $l['presentacion']?->id, 'factor' => $l['factor'],
+                'codigo' => $p->codigo,
+                'descripcion' => $l['presentacion'] ? mb_substr($p->descripcion.' ('.$l['presentacion']->nombre.')', 0, 500) : $p->descripcion,
+                'unidad' => $l['unidad'], 'cantidad' => $l['cantidad'], 'precio_lista' => $l['precio_lista'],
+                'descuento' => max(0, round($l['importe'] - $calc['total'], 2)),
+                'precio_unitario' => $precio, 'total' => $calc['total'], 'afectacion' => $p->afectacion,
+                'costo' => round($p->costo * $l['factor'], 4),
             ];
         }
 
@@ -234,6 +272,60 @@ class VentaService
         }
 
         return [$resultado, $subtotal, round($subtotal - $comprobado, 2)];
+    }
+
+    /** Cotización vigente de la empresa que se está cobrando, si la hay. */
+    private function cotizacion(Empresa $empresa, array $d): ?Cotizacion
+    {
+        if (blank($d['cotizacion_id'] ?? null)) {
+            return null;
+        }
+        $c = Cotizacion::where('empresa_id', $empresa->id)->with('items')->find((int) $d['cotizacion_id'])
+            ?? $this->fallar('cotizacion', 'La cotización no existe.');
+        if (! $c->convertible()) {
+            $this->fallar('cotizacion', $c->estado === 'vigente' ? 'La cotización venció el '.$c->vence->format('d/m/Y').'. Haz una nueva.' : 'La cotización ya se vendió o se anuló.');
+        }
+
+        return $c;
+    }
+
+    /** Las líneas salen de la cotización, con su precio; del navegador solo se toma el cobro. */
+    private function desdeCotizacion(Cotizacion $c, array $d): array
+    {
+        $d['items'] = $c->items->map(fn ($i) => [
+            'producto_id' => $i->producto_id, 'presentacion_id' => $i->presentacion_id, 'cantidad' => $i->cantidad, 'precio_fijo' => $i->precio_unitario,
+        ])->all();
+        $d['descuento'] = 0;
+        if (($d['cliente']['tipo_doc'] ?? '0') === '0' && $c->cli_tipo_doc !== '0') {
+            $d['cliente'] = ['tipo_doc' => $c->cli_tipo_doc, 'num_doc' => $c->cli_num_doc, 'nombre' => $c->cli_nombre];
+        }
+
+        return $d;
+    }
+
+    /** Cuotas de una factura al crédito: suman el total y vencen después de hoy. */
+    private function cuotas(array $d, float $total): array
+    {
+        if ($d['documento'] !== '01') {
+            $this->fallar('forma_pago', 'Al crédito solo se vende con factura. La boleta es al contado.');
+        }
+        $cuotas = [];
+        foreach (array_values($d['cuotas'] ?? []) as $n => $q) {
+            $monto = round((float) ($q['monto'] ?? 0), 2);
+            $fecha = (string) ($q['fecha_pago'] ?? '');
+            if ($monto <= 0 || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha) || $fecha <= today()->toDateString()) {
+                $this->fallar("cuotas.{$n}", 'Cada cuota necesita un monto y una fecha posterior a hoy.');
+            }
+            $cuotas[] = ['monto' => $monto, 'fecha_pago' => $fecha];
+        }
+        if ($cuotas === [] || count($cuotas) > 24) {
+            $this->fallar('cuotas', 'Indica de 1 a 24 cuotas.');
+        }
+        if (abs(round(array_sum(array_column($cuotas, 'monto')), 2) - $total) > 0.001) {
+            $this->fallar('cuotas', 'Las cuotas deben sumar el total (S/ '.number_format($total, 2).').');
+        }
+
+        return $cuotas;
     }
 
     /** @return array{0: list<array>, 1: float, 2: float} */
@@ -305,13 +397,14 @@ class VentaService
             ->where('activa', true)->orderBy('serie')->first();
     }
 
-    private function emitir(Empresa $empresa, User $user, Venta $venta, array $lineas, array $cliente): Comprobante
+    private function emitir(Empresa $empresa, User $user, Venta $venta, array $lineas, array $cliente, array $cuotas = []): Comprobante
     {
         return $this->emision->emitir($empresa, $user, [
             'tipo_doc' => $venta->documento,
             'serie' => $this->serie($empresa, $venta->documento)->serie,
             'moneda' => 'PEN',
-            'forma_pago' => 'contado',
+            'forma_pago' => $cuotas ? 'credito' : 'contado',
+            'cuotas' => $cuotas,
             'cliente' => $cliente,
             'observacion' => 'Venta '.$venta->numeroInterno(),
             'items' => array_map(fn ($l) => [

@@ -131,7 +131,11 @@ class UsuariosPorEmpresaTest extends TestCase
         $ventaPos = Venta::create(['empresa_id' => $this->b->id, 'user_id' => $this->dueno->id, 'turno_id' => $turno->id, 'numero' => 1, 'clave' => 'secreta-1',
             'documento' => '03', 'cli_nombre' => 'HUESPED SECRETO', 'subtotal' => 118, 'total' => 118, 'pagado' => 118, 'comprobante_id' => $cB->id]);
 
-        $ids = ['empresa' => $this->b->id, 'comprobante' => $cB->id, 'operacion' => $op->id, 'item' => $item->id, 'lote' => $lote->id, 'venta' => $ventaPos->id];
+        $cotizacion = \App\Models\Cotizacion::create(['empresa_id' => $this->b->id, 'user_id' => $this->dueno->id, 'numero' => 1, 'cli_nombre' => 'HUESPED SECRETO',
+            'vence' => today()->addDay(), 'subtotal' => 118, 'total' => 118]);
+
+        $ids = ['empresa' => $this->b->id, 'comprobante' => $cB->id, 'operacion' => $op->id, 'item' => $item->id, 'lote' => $lote->id, 'venta' => $ventaPos->id,
+            'cotizacion' => $cotizacion->id];
         $secretos = ['HOTEL BETA', 'HUESPED SECRETO', 'SUITE PRESIDENCIAL', 'PROVEEDOR SECRETO', 'Grupo Secreto', 'RC-20261219-9', 'BP01-1'];
 
         foreach (['admin', 'operador'] as $rol) {
@@ -467,8 +471,11 @@ class UsuariosPorEmpresaTest extends TestCase
         $admin = User::where('email', 'admin.bodega@equipo.test')->firstOrFail();
         $cuenta = User::where('email', 'dueno@equipo.test')->firstOrFail()->cuenta();
 
-        $this->assertSame(7, $cuenta->usuarios()->count());
-        $this->assertSame(2, $cuenta->empresas()->count());
+        $this->assertSame(9, $cuenta->usuarios()->count());
+        $this->assertSame(3, $cuenta->empresas()->count());
+        $ferreteria = $cuenta->empresas()->where('pos_tipo', 'ferreteria')->firstOrFail();
+        $this->assertSame(2000.0, $ferreteria->productos()->where('unidad', 'NIU')->whereNotNull('marca')->orderBy('id')->first()->stock);
+        $this->assertSame(2, \App\Models\ProductoPresentacion::where('empresa_id', $ferreteria->id)->count());
         $this->assertTrue($cuenta->empresas()->get()->every->listaParaEmitir());
         $this->assertSame(['BODEGA DE PRUEBA S.A.C.'], $admin->empresasAccesibles()->pluck('razon_social')->all());
         $this->assertSame('admin', $admin->rolEnEmpresa($admin->empresasAccesibles()->first()));

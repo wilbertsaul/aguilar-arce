@@ -5,9 +5,11 @@ namespace App\Livewire\Catalogo;
 use App\Livewire\Catalogo\Concerns\EligeEmpresa;
 use App\Models\ComprobanteItem;
 use App\Models\Producto;
+use App\Models\ProductoPresentacion;
 use App\Models\StockMovimiento;
 use App\Models\VentaItem;
 use App\Services\Pos\StockService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -63,7 +65,8 @@ class Productos extends Component
         $this->editando = 0;
         $this->form = ['codigo' => '', 'descripcion' => '', 'unidad' => 'NIU', 'moneda' => 'PEN', 'precio' => '',
             'afectacion' => $this->empresaElegida()?->afectacion_defecto ?: '10',
-            'codigo_barras' => '', 'costo' => '', 'controla_stock' => false, 'stock_inicial' => '', 'stock_minimo' => '', 'boton_rapido' => false];
+            'codigo_barras' => '', 'costo' => '', 'controla_stock' => false, 'stock_inicial' => '', 'stock_minimo' => '', 'boton_rapido' => false,
+            'marca' => '', 'modelo' => '', 'medida' => '', 'ubicacion' => '', 'presentaciones' => [], 'mayor' => []];
     }
 
     public function editar(int $id): void
@@ -76,7 +79,32 @@ class Productos extends Component
             'moneda' => $p->moneda, 'precio' => (string) round($p->precio, 4), 'afectacion' => $p->afectacion,
             'codigo_barras' => (string) $p->codigo_barras, 'costo' => $p->costo > 0 ? (string) round($p->costo, 4) : '',
             'controla_stock' => $p->controla_stock, 'stock_minimo' => $p->stock_minimo > 0 ? StockService::formato($p->stock_minimo) : '',
-            'boton_rapido' => $p->boton_rapido];
+            'boton_rapido' => $p->boton_rapido,
+            'marca' => (string) $p->marca, 'modelo' => (string) $p->modelo, 'medida' => (string) $p->medida, 'ubicacion' => (string) $p->ubicacion,
+            'presentaciones' => $p->presentaciones()->get()->map(fn ($r) => ['id' => $r->id, 'nombre' => $r->nombre, 'unidad' => $r->unidad,
+                'factor' => StockService::formato($r->factor), 'codigo_barras' => (string) $r->codigo_barras, 'precio' => (string) round($r->precio, 4), 'activa' => $r->activa])->all(),
+            'mayor' => $p->preciosMayor()->get()->map(fn ($r) => ['desde' => StockService::formato($r->desde), 'precio' => (string) round($r->precio, 4)])->all()];
+    }
+
+    public function agregarPresentacion(): void
+    {
+        if (count($this->form['presentaciones'] ?? []) < 10) {
+            $this->form['presentaciones'][] = ['id' => null, 'nombre' => '', 'unidad' => 'BX', 'factor' => '', 'codigo_barras' => '', 'precio' => '', 'activa' => true];
+        }
+    }
+
+    public function agregarMayor(): void
+    {
+        if (count($this->form['mayor'] ?? []) < 5) {
+            $this->form['mayor'][] = ['desde' => '', 'precio' => ''];
+        }
+    }
+
+    public function quitarFila(string $lista, int $i): void
+    {
+        abort_unless(in_array($lista, ['presentaciones', 'mayor'], true), 404);
+        unset($this->form[$lista][$i]);
+        $this->form[$lista] = array_values($this->form[$lista]);
     }
 
     public function cerrar(): void
@@ -93,6 +121,8 @@ class Productos extends Component
         abort_unless($empresa && $this->editando !== null, 404);
 
         $this->form = array_map(fn ($v) => is_string($v) ? trim($v) : $v, $this->form);
+        $this->form['presentaciones'] = array_values($this->form['presentaciones'] ?? []);
+        $this->form['mayor'] = array_values($this->form['mayor'] ?? []);
         $this->form['codigo'] = mb_strtoupper((string) ($this->form['codigo'] ?? ''));
 
         $datos = $this->validate([
@@ -110,7 +140,26 @@ class Productos extends Component
             'form.stock_inicial' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'form.stock_minimo' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'form.boton_rapido' => ['boolean'],
+            'form.marca' => ['nullable', 'string', 'max:60'],
+            'form.modelo' => ['nullable', 'string', 'max:60'],
+            'form.medida' => ['nullable', 'string', 'max:40'],
+            'form.ubicacion' => ['nullable', 'string', 'max:40'],
+            'form.presentaciones' => ['array', 'max:10'],
+            'form.presentaciones.*.id' => ['nullable', 'integer'],
+            'form.presentaciones.*.nombre' => ['required', 'string', 'max:40', 'distinct:ignore_case'],
+            'form.presentaciones.*.unidad' => ['required', Rule::in(array_keys(ComprobanteItem::UNIDADES))],
+            'form.presentaciones.*.factor' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'form.presentaciones.*.codigo_barras' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-]+$/', 'distinct'],
+            'form.presentaciones.*.precio' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'form.presentaciones.*.activa' => ['boolean'],
+            'form.mayor' => ['array', 'max:5'],
+            'form.mayor.*.desde' => ['required', 'numeric', 'gt:1', 'max:99999999', 'distinct'],
+            'form.mayor.*.precio' => ['required', 'numeric', 'gt:0', 'max:99999999'],
         ], [
+            'form.presentaciones.*.nombre.distinct' => 'Dos presentaciones tienen el mismo nombre.',
+            'form.presentaciones.*.codigo_barras.distinct' => 'Dos presentaciones tienen el mismo código de barras.',
+            'form.mayor.*.desde.distinct' => 'Dos precios por mayor empiezan en la misma cantidad.',
+            'form.mayor.*.desde.gt' => 'El precio por mayor aplica desde más de 1 unidad.',
             'form.codigo_barras.unique' => 'Ya tienes un producto con ese código de barras.',
             'form.codigo_barras.regex' => 'El código de barras admite letras, números y guion.',
             'form.codigo.unique' => 'Ya tienes un producto con ese código.',
@@ -124,7 +173,16 @@ class Productos extends Component
         $datos['stock_minimo'] = (float) ($datos['stock_minimo'] ?: 0);
         $costo = filled($datos['costo'] ?? null) ? (float) $datos['costo'] : null;
         $inicial = (float) ($datos['stock_inicial'] ?? 0);
-        unset($datos['stock_inicial'], $datos['costo']);
+        $presentaciones = $datos['presentaciones'] ?? [];
+        $mayor = $datos['mayor'] ?? [];
+        foreach (['marca', 'modelo', 'medida', 'ubicacion'] as $c) {
+            $datos[$c] = filled($datos[$c] ?? null) ? $datos[$c] : null;
+        }
+        unset($datos['stock_inicial'], $datos['costo'], $datos['presentaciones'], $datos['mayor']);
+
+        if (! $this->codigosLibres($empresa, $datos['codigo_barras'], $presentaciones)) {
+            return;
+        }
 
         if ($this->editando) {
             $p = $this->consulta()->findOrFail($this->editando);
@@ -142,8 +200,61 @@ class Productos extends Component
             }
         }
 
+        $this->guardarVariantes($p, $presentaciones, $mayor);
+
         $this->mensaje = 'Producto guardado.';
         $this->cerrar();
+    }
+
+    /** Un código de barras identifica una sola cosa en la empresa: producto o presentación. */
+    private function codigosLibres($empresa, ?string $propio, array $presentaciones): bool
+    {
+        $ids = array_filter(array_map(fn ($r) => (int) ($r['id'] ?? 0), $presentaciones));
+        if ($propio && ProductoPresentacion::where('empresa_id', $empresa->id)->where('codigo_barras', $propio)->exists()) {
+            $this->addError('form.codigo_barras', 'Ese código de barras ya es de una presentación.');
+
+            return false;
+        }
+        foreach ($presentaciones as $i => $r) {
+            $cb = filled($r['codigo_barras'] ?? null) ? $r['codigo_barras'] : null;
+            if (! $cb) {
+                continue;
+            }
+            $usado = $cb === $propio
+                || Producto::where('empresa_id', $empresa->id)->where('codigo_barras', $cb)->exists()
+                || ProductoPresentacion::where('empresa_id', $empresa->id)->where('codigo_barras', $cb)->whereNotIn('id', $ids)->exists();
+            if ($usado) {
+                $this->addError("form.presentaciones.{$i}.codigo_barras", 'Ese código de barras ya está en uso.');
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function guardarVariantes(Producto $p, array $presentaciones, array $mayor): void
+    {
+        DB::transaction(function () use ($p, $presentaciones, $mayor) {
+            $quedan = [];
+            foreach ($presentaciones as $r) {
+                $datos = ['empresa_id' => $p->empresa_id, 'nombre' => $r['nombre'], 'unidad' => $r['unidad'], 'factor' => (float) $r['factor'],
+                    'codigo_barras' => filled($r['codigo_barras'] ?? null) ? $r['codigo_barras'] : null, 'precio' => (float) $r['precio'],
+                    'activa' => (bool) ($r['activa'] ?? true)];
+                $existente = filled($r['id'] ?? null) ? $p->presentaciones()->find((int) $r['id']) : null;
+                $existente ? $existente->update($datos) : $existente = $p->presentaciones()->create($datos);
+                $quedan[] = $existente->id;
+            }
+            // Las que se quitaron: si ya se vendieron, solo se desactivan.
+            foreach ($p->presentaciones()->whereNotIn('id', $quedan)->get() as $r) {
+                VentaItem::where('presentacion_id', $r->id)->exists() ? $r->update(['activa' => false]) : $r->delete();
+            }
+
+            $p->preciosMayor()->delete();
+            foreach ($mayor as $m) {
+                $p->preciosMayor()->create(['desde' => (float) $m['desde'], 'precio' => (float) $m['precio']]);
+            }
+        });
     }
 
     /** Desactivar en vez de borrar: deja de ofrecerse al emitir pero se puede recuperar. */
@@ -202,7 +313,9 @@ class Productos extends Component
             'empresas' => $this->empresas(),
             'productos' => $this->consulta()
                 ->where('activo', ! $this->inactivos)
-                ->when($b !== '', fn ($q) => $q->where(fn ($q) => $q->where('codigo', 'like', $b.'%')->orWhere('descripcion', 'like', '%'.$b.'%')))
+                ->when($b !== '', fn ($q) => $q->where(fn ($q) => $q->where('codigo', 'like', $b.'%')->orWhere('descripcion', 'like', '%'.$b.'%')
+                    ->orWhere('codigo_barras', $b)->orWhere('marca', 'like', '%'.$b.'%')->orWhere('modelo', 'like', '%'.$b.'%')
+                    ->orWhere('medida', 'like', '%'.$b.'%')->orWhere('ubicacion', 'like', $b.'%')))
                 ->orderBy('descripcion')->paginate(25),
             'puedeEditar' => $this->puedeEditar(),
             'conPos' => (bool) $this->empresaElegida()?->tienePos(),

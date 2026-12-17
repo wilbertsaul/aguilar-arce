@@ -14,7 +14,8 @@ trait EligeEmpresaPos
 
     protected function conPos(): Builder
     {
-        $ids = auth()->user()->idsConPermiso('vender');
+        // El almacén pide «productos»; el resto de pantallas, «vender».
+        $ids = auth()->user()->idsConPermiso(property_exists($this, 'permisoPos') ? $this->permisoPos : 'vender');
 
         return $this->accesibles()->whereNotIn('pos_tipo', ['ninguno'])->whereNotNull('pos_tipo')->whereIn('empresas.id', $ids);
     }

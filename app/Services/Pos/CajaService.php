@@ -2,6 +2,7 @@
 
 namespace App\Services\Pos;
 
+use App\Models\Abono;
 use App\Models\Caja;
 use App\Models\CajaMovimiento;
 use App\Models\CajaTurno;
@@ -94,6 +95,12 @@ class CajaService
 
         foreach ($pagos as $medio => $total) {
             $esperado[$medio] = round((float) $total, 2);
+        }
+
+        // Abonos de ventas al crédito cobrados en este turno.
+        $abonos = Abono::where('turno_id', $turno->id)->selectRaw('medio, sum(monto) as total')->groupBy('medio')->pluck('total', 'medio');
+        foreach ($abonos as $medio => $total) {
+            $esperado[$medio] = round(($esperado[$medio] ?? 0) + (float) $total, 2);
         }
 
         $mov = $turno->movimientos()->selectRaw('tipo, sum(monto) as total')->groupBy('tipo')->pluck('total', 'tipo');

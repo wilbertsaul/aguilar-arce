@@ -186,6 +186,12 @@
                                             <a href="{{ route('app.compras.archivo', [$it, 'xml']) }}" class="text-byt-navy hover:underline">XML</a>
                                             <a href="{{ route('app.compras.archivo', [$it, 'cdr']) }}" class="text-byt-navy hover:underline">CDR</a>
                                         </div>
+                                        @if ($puedeIngresar && in_array($it->tipo_comprobante, ['01', '03'], true))
+                                            <p class="mt-1 text-xs">
+                                                @if ($ingresadas->has($it->id))<span class="text-green-800">✓ Ingresada al almacén</span>
+                                                @else<a href="{{ route('app.almacen', ['empresa' => $empresaActual->id, 'compra' => $it->id]) }}" class="font-semibold text-byt-navy hover:underline">Ingresar a almacén</a>@endif
+                                            </p>
+                                        @endif
                                     @elseif ($puedeEditar && in_array($it->estado, \App\Models\LoteItem::DESCARGABLES, true) && ! $noDisponible)
                                         <button type="button" wire:click="descargar({{ $it->id }})" wire:loading.attr="disabled" class="text-xs font-semibold text-byt-navy hover:underline">
                                             {{ $it->estado === 'listado' ? 'Descargar' : 'Reintentar' }}</button>

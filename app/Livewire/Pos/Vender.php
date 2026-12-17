@@ -5,10 +5,13 @@ namespace App\Livewire\Pos;
 use App\Livewire\Pos\Concerns\EligeEmpresaPos;
 use App\Models\CajaTurno;
 use App\Models\Cliente;
+use App\Models\Cotizacion;
 use App\Models\Producto;
+use App\Models\ProductoPresentacion;
 use App\Models\Venta;
 use App\Services\Facturacion\ConsultaDocumento;
 use App\Services\Pos\CajaService;
+use App\Services\Pos\CotizacionService;
 use App\Services\Pos\VentaService;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -47,6 +50,21 @@ class Vender extends Component
 
     public ?int $ultimaVenta = null;
 
+    /** Venta desde una cotización: se cobra lo cotizado y el carrito no se edita. */
+    #[Url]
+    public ?int $cotizacion = null;
+
+    /** Solo factura: contado o crédito con cuotas. */
+    public string $formaPago = 'contado';
+
+    public array $cuotas = [];
+
+    public int|string $numCuotas = 1;
+
+    public int|string $diasCotizacion = CotizacionService::DIAS_VIGENCIA;
+
+    public ?int $ultimaCotizacion = null;
+
     public ?string $mensaje = null;
 
     public bool $error = false;
@@ -55,10 +73,42 @@ class Vender extends Component
     {
         $this->clave = (string) Str::uuid();
         $this->reiniciarPagos();
+        if ($this->cotizacion) {
+            $this->cargarCotizacion();
+        }
+    }
+
+    /** Carga la cotización elegida (de una empresa accesible) en el carrito. */
+    private function cargarCotizacion(): void
+    {
+        $empresa = $this->empresaElegida();
+        $c = $empresa ? Cotizacion::where('empresa_id', $empresa->id)->with('items')->find($this->cotizacion) : null;
+
+        if (! $c || ! $c->convertible()) {
+            $this->cotizacion = null;
+            $this->aviso($c ? 'La cotización '.$c->numeroInterno().' ya no se puede vender ('.mb_strtolower($c->estadoNombre()).').' : 'La cotización no existe.', true);
+
+            return;
+        }
+
+        $this->carrito = $c->items->map(fn ($i) => ['producto_id' => $i->producto_id, 'presentacion_id' => (string) $i->presentacion_id,
+            'cantidad' => (string) $i->cantidad, 'descuento' => ''])->all();
+        $this->descuento = '';
+        $this->cliente = $c->cli_tipo_doc === '0'
+            ? ['tipo_doc' => '0', 'num_doc' => '', 'nombre' => '', 'direccion' => '']
+            : ['tipo_doc' => $c->cli_tipo_doc, 'num_doc' => $c->cli_num_doc, 'nombre' => $c->cli_nombre, 'direccion' => ''];
+        $this->documento = $c->cli_tipo_doc === '6' ? '01' : '03';
+    }
+
+    public function salirDeCotizacion(): void
+    {
+        $this->cotizacion = null;
+        $this->limpiar();
     }
 
     public function updatedEmpresa(): void
     {
+        $this->cotizacion = null;
         $this->limpiar();
         $this->mensaje = null;
     }
@@ -87,6 +137,16 @@ class Vender extends Component
         $q = Producto::where('empresa_id', $empresa->id)->where('activo', true);
         $p = (clone $q)->where(fn ($w) => $w->where('codigo_barras', $texto)->orWhere('codigo', mb_strtoupper($texto)))->first();
 
+        // Código de barras de una presentación (p. ej. la caja).
+        $pres = $p ? null : ProductoPresentacion::where('empresa_id', $empresa->id)->where('activa', true)->where('codigo_barras', $texto)
+            ->whereHas('producto', fn ($w) => $w->where('activo', true))->first();
+        if ($pres) {
+            $this->buscar = '';
+            $this->agregar($pres->producto_id, false, $pres->id);
+
+            return;
+        }
+
         if (! $p) {
             $encontrados = $this->resultados($texto)->take(2);
             $p = $encontrados->count() === 1 ? $encontrados->first() : null;
@@ -101,13 +161,19 @@ class Vender extends Component
     }
 
     /** $limpiar: vaciar el buscador del navegador (al elegir de la lista; al escanear ya lo vació el navegador). */
-    public function agregar(int $productoId, bool $limpiar = true): void
+    public function agregar(int $productoId, bool $limpiar = true, ?int $presentacionId = null): void
     {
         $empresa = $this->exigirEmpresa();
+        if ($this->cotizacion) {
+            $this->aviso('Estás vendiendo una cotización: se cobra tal como se cotizó. Sal de la cotización para cambiarla.', true);
+
+            return;
+        }
         $p = Producto::where('empresa_id', $empresa->id)->where('activo', true)->findOrFail($productoId);
+        $pres = $presentacionId ? $p->presentaciones()->where('activa', true)->findOrFail($presentacionId) : null;
 
         foreach ($this->carrito as $i => $l) {
-            if ((int) $l['producto_id'] === $p->id) {
+            if ((int) $l['producto_id'] === $p->id && (int) ($l['presentacion_id'] ?? 0) === (int) $pres?->id) {
                 // Leer el mismo código suma cantidad (en productos por peso, se corrige a mano).
                 $this->carrito[$i]['cantidad'] = (string) ((float) $l['cantidad'] + 1);
                 $this->limpiarBuscador($limpiar);
@@ -123,7 +189,7 @@ class Vender extends Component
             return;
         }
 
-        $this->carrito[] = ['producto_id' => $p->id, 'cantidad' => '1', 'descuento' => ''];
+        $this->carrito[] = ['producto_id' => $p->id, 'presentacion_id' => (string) $pres?->id, 'cantidad' => '1', 'descuento' => ''];
         $this->limpiarBuscador($limpiar);
         $this->mensaje = null;
     }
@@ -138,6 +204,9 @@ class Vender extends Component
 
     public function quitar(int $i): void
     {
+        if ($this->cotizacion) {
+            return;
+        }
         unset($this->carrito[$i]);
         $this->carrito = array_values($this->carrito);
     }
@@ -149,6 +218,8 @@ class Vender extends Component
         $this->cliente = ['tipo_doc' => '0', 'num_doc' => '', 'nombre' => '', 'direccion' => ''];
         $this->documento = '03';
         $this->cobrando = false;
+        $this->formaPago = 'contado';
+        $this->cuotas = [];
         $this->reiniciarPagos();
         $this->resetValidation();
     }
@@ -267,6 +338,50 @@ class Vender extends Component
         $this->pagos[$medio]['monto'] = number_format($this->resumen()['total'], 2, '.', '');
     }
 
+    /** Reparte el total en cuotas mensuales iguales (la última absorbe el redondeo). */
+    public function repartirCuotas(): void
+    {
+        $n = max(1, min(24, (int) $this->numCuotas));
+        $total = $this->resumen()['total'];
+        $parte = floor($total / $n * 100) / 100;
+        $this->cuotas = [];
+        for ($k = 1; $k <= $n; $k++) {
+            $this->cuotas[] = ['monto' => number_format($k === $n ? round($total - $parte * ($n - 1), 2) : $parte, 2, '.', ''),
+                'fecha_pago' => today()->addMonthsNoOverflow($k)->toDateString()];
+        }
+    }
+
+    public function updatedFormaPago(): void
+    {
+        if ($this->formaPago === 'credito' && $this->cuotas === []) {
+            $this->repartirCuotas();
+        }
+    }
+
+    /** Guarda el carrito como cotización: no descuenta stock ni emite nada. */
+    public function guardarCotizacion(CotizacionService $cotizaciones): void
+    {
+        $empresa = $this->exigirEmpresa();
+        if ($this->carrito === [] || $this->cotizacion) {
+            return;
+        }
+
+        try {
+            $c = $cotizaciones->crear($empresa, auth()->user(), [
+                'items' => $this->carrito, 'descuento' => $this->descuento, 'cliente' => $this->cliente, 'dias' => $this->diasCotizacion,
+            ]);
+        } catch (ValidationException $e) {
+            $this->aviso(collect($e->errors())->flatten()->first() ?? 'No se pudo guardar la cotización.', true);
+
+            return;
+        }
+
+        $this->limpiar();
+        $this->ultimaCotizacion = $c->id;
+        $this->ultimaVenta = null;
+        $this->aviso('Cotización '.$c->numeroInterno().' guardada. Vence el '.$c->vence->format('d/m/Y').'.');
+    }
+
     public function cobrar(VentaService $ventas): void
     {
         $empresa = $this->exigirEmpresa();
@@ -278,6 +393,9 @@ class Vender extends Component
                 'cliente' => $this->cliente,
                 'descuento' => $this->descuento,
                 'items' => $this->carrito,
+                'cotizacion_id' => $this->cotizacion,
+                'forma_pago' => $this->documento === '01' ? $this->formaPago : 'contado',
+                'cuotas' => $this->cuotas,
                 'pagos' => collect($this->pagos)->map(fn ($p, $medio) => ['medio' => $medio] + $p)->values()->all(),
             ]);
         } catch (ValidationException $e) {
@@ -288,6 +406,7 @@ class Vender extends Component
 
         $this->ultimaVenta = $venta->id;
         $this->clave = (string) Str::uuid();
+        $this->cotizacion = null;
         $this->limpiar();
         $this->aviso('Venta '.$venta->numeroInterno().' cobrada.'.($venta->vuelto > 0 ? ' Vuelto: S/ '.number_format($venta->vuelto, 2).'.' : ''));
         $this->dispatch('venta-cobrada', url: route('app.pos.ticket', $venta));
@@ -298,7 +417,10 @@ class Vender extends Component
         $empresa = $this->empresaElegida();
 
         return Producto::where('empresa_id', $empresa?->id ?? 0)->where('activo', true)
-            ->where(fn ($w) => $w->where('descripcion', 'like', '%'.$texto.'%')->orWhere('codigo', 'like', $texto.'%')->orWhere('codigo_barras', $texto))
+            ->where(fn ($w) => $w->where('descripcion', 'like', '%'.$texto.'%')->orWhere('codigo', 'like', $texto.'%')->orWhere('codigo_barras', $texto)
+                ->orWhere('marca', 'like', '%'.$texto.'%')->orWhere('modelo', 'like', '%'.$texto.'%')
+                ->orWhere('medida', 'like', '%'.$texto.'%')->orWhere('ubicacion', 'like', $texto.'%'))
+            ->with(['presentaciones' => fn ($q) => $q->where('activa', true)])
             ->orderBy('descripcion')->limit(12)->get();
     }
 
@@ -306,7 +428,9 @@ class Vender extends Component
     private function resumen(): array
     {
         $empresa = $this->empresaElegida();
-        $productos = Producto::where('empresa_id', $empresa?->id ?? 0)->whereIn('id', array_column($this->carrito, 'producto_id'))->get()->keyBy('id');
+        $productos = Producto::where('empresa_id', $empresa?->id ?? 0)->whereIn('id', array_column($this->carrito, 'producto_id'))
+            ->with(['presentaciones' => fn ($q) => $q->where('activa', true), 'preciosMayor'])->get()->keyBy('id');
+        $cot = $this->cotizacion && $empresa ? Cotizacion::where('empresa_id', $empresa->id)->with('items')->find($this->cotizacion) : null;
         $lineas = [];
         $subtotal = 0.0;
         $descuentos = 0.0;
@@ -316,19 +440,24 @@ class Vender extends Component
             if (! $p) {
                 continue;
             }
-            $importe = round(max(0, (float) $l['cantidad']) * $p->precio, 2);
-            $desc = round(max(0, (float) $l['descuento']), 2);
+            $pres = filled($l['presentacion_id'] ?? null) ? $p->presentaciones->firstWhere('id', (int) $l['presentacion_id']) : null;
+            $cant = max(0, (float) $l['cantidad']);
+            $precio = $cot ? (float) ($cot->items[$i]->precio_unitario ?? 0) : ($pres ? $pres->precio : $p->precioPara($cant));
+            $importe = round($cant * $precio, 2);
+            $desc = $cot ? 0.0 : round(max(0, (float) $l['descuento']), 2);
             $subtotal += $importe;
             $descuentos += $desc;
-            $lineas[$i] = ['producto' => $p, 'importe' => $importe, 'descuento' => $desc];
+            $lineas[$i] = ['producto' => $p, 'presentacion' => $pres, 'precio' => $precio, 'importe' => $importe, 'descuento' => $desc,
+                'mayor' => ! $cot && ! $pres && $precio < $p->precio - 0.00001,
+                'decimales' => in_array($pres?->unidad ?? $p->unidad, Producto::UNIDADES_DECIMALES, true)];
         }
 
-        $descuentos += round(max(0, (float) $this->descuento), 2);
+        $descuentos += $cot ? 0.0 : round(max(0, (float) $this->descuento), 2);
         $total = max(0, round($subtotal - $descuentos, 2));
         $pagado = round(collect($this->pagos)->sum(fn ($p) => (float) ($p['monto'] ?: 0)), 2);
 
         return ['lineas' => $lineas, 'subtotal' => round($subtotal, 2), 'descuentos' => round($descuentos, 2), 'total' => $total,
-            'pagado' => $pagado, 'vuelto' => max(0, round($pagado - $total, 2)), 'falta' => max(0, round($total - $pagado, 2))];
+            'pagado' => $pagado, 'vuelto' => max(0, round($pagado - $total, 2)), 'falta' => max(0, round($total - $pagado, 2)), 'cotizacion' => $cot];
     }
 
     public function render(CajaService $cajas)
@@ -349,6 +478,9 @@ class Vender extends Component
             'documentos' => collect(Venta::DOCUMENTOS)->filter(fn ($n, $k) => $k !== 'NV' || $empresa?->nota_interna)->all(),
             'ultima' => $this->ultimaVenta && $empresa ? $empresa->ventas()->find($this->ultimaVenta) : null,
             'descuentoMax' => $empresa && ! $user->puede('administrar_pos', $empresa) ? $empresa->descuento_max : null,
+            'avisosCotizacion' => $this->cotizacion && $empresa && ($c = Cotizacion::where('empresa_id', $empresa->id)->find($this->cotizacion))
+                ? app(CotizacionService::class)->preciosCambiados($c) : [],
+            'cotizacionGuardada' => $this->ultimaCotizacion && $empresa ? Cotizacion::where('empresa_id', $empresa->id)->find($this->ultimaCotizacion) : null,
         ]);
     }
 }

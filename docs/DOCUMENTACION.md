@@ -1150,7 +1150,7 @@ Orden: la fase 1 va primero. La 2 es independiente. Las fases 4 y 5 necesitan la
 | Pendiente | El aviso SSCO en proveedores e ingreso a almacén llega con el almacén (fase 3). |
 | Pruebas | `ComprasTest` (selección, límite, resumen, fallidos, ZIP, PDF faltante, SSCO) y `SscoTest` (archivos simulados, sin llamar a SUNAT). |
 
-### Fase 3: implementada en parte (rama `feat/pos-fase-1`, sin desplegar)
+### Fase 3: implementada en parte (rama `feat/pos-fase-1`, commit `853d2f8`)
 
 | Tema | Qué quedó |
 |---|---|
@@ -1161,8 +1161,24 @@ Orden: la fase 1 va primero. La 2 es independiente. Las fases 4 y 5 necesitan la
 | Stock | `Pos\StockService`: kardex que no se edita, costo promedio en entradas, ajuste a lo contado. Productos con código de barras, costo, stock mínimo y botón rápido. Con ventas o kardex, "Eliminar" desactiva. |
 | Pantallas | `app/pos` (buscar o escanear con el foco fijo, botones rápidos, cliente con DNI/RUC, boleta, factura o nota de venta, en espera F4, cobrar F9), `app/pos/caja`, `app/pos/ventas` y ticket de 58/80 mm con QR y hash (`app/pos/ticket/{venta}`). En la empresa: "Reglas de venta". |
 | Estado de la venta | Si SUNAT rechaza el comprobante, la venta se muestra como "Requiere corrección". |
-| Falta de esta fase | Anular o devolver una venta del POS (reponer stock cuando SUNAT acepta la anulación), presentaciones (caja de 100), lotes y vencimientos, bolsas ICBPER (necesita al contador), importar/exportar productos en Excel, ingreso a almacén desde Compras (con el aviso SSCO) y reportes. |
+| Falta de esta fase | Anular o devolver una venta del POS (reponer stock cuando SUNAT acepta la anulación), lotes y vencimientos, bolsas ICBPER (necesita al contador), importar/exportar productos en Excel y reportes. Presentaciones e ingreso a almacén llegaron en la fase 4. |
 | Pruebas | `PosTest` (18 casos) y la prueba de aislamiento que recorre todas las rutas `/app`, ahora con una venta del POS. |
+
+### Fase 4: implementada (rama `feat/pos-fase-1`, sin desplegar)
+
+| Tema | Qué quedó |
+|---|---|
+| Datos | Migración `2026_12_19_000004`: `producto_presentaciones` (código de barras único por empresa), `producto_precios` (por mayor, único por producto y cantidad), `cotizaciones` (número único por empresa) y `cotizacion_items`, `abonos`, `proveedores` (único por empresa y RUC), `proveedor_productos` (único por proveedor y código), `ingresos` (`lote_item_id` único: una compra de SUNAT se ingresa una vez) e `ingreso_items`. Columnas nuevas: `productos.modelo/medida/ubicacion`, `ventas.forma_pago/saldo/cotizacion_id`, `venta_items.presentacion_id/factor`. Solo agrega; tiene `down()`. |
+| Unidades | Se agregaron galón (`GLL`), metro cuadrado (`MTK`), paquete (`PK`) y docena (`DZN`) del catálogo 03. Se venden con hasta 4 decimales kilo, metro, litro, galón y metro cuadrado. |
+| Presentaciones | En Productos: nombre, unidad SUNAT, cuántas unidades base contiene, código de barras y precio. El stock siempre se lleva en la unidad base (vender 2 cajas × 100 descuenta 200). El comprobante sale con la unidad y el precio de la presentación. Un código de barras no puede repetirse entre productos y presentaciones. Una presentación ya vendida no se borra: se desactiva. |
+| Precio por mayor | Hasta 5 escalones "desde N unidades, precio X". `Producto::precioPara()` toma el escalón más alto alcanzado. El carrito lo marca "Precio por mayor". |
+| Búsqueda | El punto de venta y Productos buscan también por marca, modelo, medida y ubicación; los resultados muestran esos datos y botones para agregar cada presentación. |
+| Cotizaciones | `Pos\CotizacionService`: mismos precios, presentaciones y topes de descuento que la venta, sin revisar ni reservar stock. Se crean desde el POS ("Guardar como cotización", vigencia de 1 a 90 días). Página `app/pos/cotizaciones`: PDF (`app/pos/cotizaciones/{id}/pdf`), envío por WhatsApp con el número vinculado de la empresa, anular y "Vender". Al vender se cobra lo cotizado (las líneas salen de la base, no del navegador), se revisa el stock y se avisa si el precio de catálogo cambió. Vencida, vendida o anulada no se vende. |
+| Crédito | Solo con factura: cuotas que suman el total y vencen después de hoy (botón "Repartir en cuotas mensuales"). El comprobante va con forma de pago crédito y sus cuotas. La boleta sigue al contado. Página `app/pos/creditos`: saldo por cobrar y abonos (`Pos\AbonoService`), que entran a la caja abierta de quien los registra y suman en el esperado del cierre. |
+| Almacén | Página `app/almacen` (menú "Almacén", para dueño, emisor y administrador: permiso `productos`). Ingreso manual con proveedor opcional, o desde Compras con "Ingresar a almacén" en cada factura o boleta descargada: lee el XML, propone las líneas y sugiere el producto que se usó antes con ese proveedor y código (si el proveedor no manda código, se usa la descripción). Cada línea se relaciona con un producto propio y su presentación, o se crea el producto. El costo sin IGV entra al costo promedio. Muestra el aviso SSCO si el proveedor figura en la lista (no bloquea). |
+| Datos de prueba | `EquipoPruebaSeeder` crea una tercera empresa, `FERRETERIA DE PRUEBA S.A.C.` (RUC ficticio 20000000095), con `admin.ferreteria` y `operador.ferreteria`, y 5 productos con marca, ubicación, presentaciones (caja de clavos, rollo de cable) y precios por mayor. |
+| Pruebas | `FerreteriaTest` (19 casos) y la prueba de aislamiento, ahora con una cotización. |
+| Pendiente | Anular o devolver una venta del POS, lotes y vencimientos, Excel, reportes e ICBPER (siguen de la fase 3). El mapeo de compras no convierte unidades del proveedor: si factura por caja, se elige la presentación "caja" en la línea. |
 
 ## D10. Riesgos
 
