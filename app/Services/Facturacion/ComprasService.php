@@ -156,6 +156,39 @@ class ComprasService
         return $this->encolar($lote, $lote->items()->whereIn('estado', LoteItem::DESCARGABLES)->get());
     }
 
+    /**
+     * Encola los comprobantes elegidos del periodo (planes con descarga por lote).
+     * Los ids que no son de este lote o que ya están descargados o en cola se
+     * ignoran: no se vuelven a pedir ni gastan cupo. $limite: solo los primeros N.
+     *
+     * @param  list<int|string>  $ids
+     */
+    public function descargarSeleccion(Lote $lote, array $ids, ?int $limite = null): int
+    {
+        $empresa = $lote->empresa;
+
+        if (! $empresa?->cuenta?->suscripcionVigente()?->plan?->permite_lote) {
+            throw new \RuntimeException('Descargar varios a la vez está disponible desde el plan Intermedio.');
+        }
+
+        $items = $lote->items()->whereIn('id', array_map('intval', $ids))
+            ->whereIn('estado', LoteItem::DESCARGABLES)
+            ->orderBy('fecha_emision')->orderBy('id')
+            ->when($limite !== null, fn ($q) => $q->limit(max(0, $limite)))
+            ->get();
+
+        // Si todo lo elegido ya está descargado o en cola, no hay nada que cobrar ni avisar.
+        if ($items->isEmpty()) {
+            return 0;
+        }
+
+        if ($motivo = $this->motivoNoDescarga($empresa)) {
+            throw new \RuntimeException($motivo);
+        }
+
+        return $this->encolar($lote, $items);
+    }
+
     /** Pasa los ítems a "pendiente" (sin pisar los que otro pedido ya encoló) y los manda a la cola. */
     private function encolar(Lote $lote, $items): int
     {

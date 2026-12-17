@@ -5,7 +5,7 @@
     $items = [
         ['ruta' => 'app.inicio', 'icono' => 'dashboard', 'texto' => 'Inicio'],
         ['ruta' => 'app.ventas', 'icono' => 'receipt_long', 'texto' => 'Ventas', 'activa' => 'app.ventas*'],
-        ['ruta' => 'app.compras', 'icono' => 'shopping_cart', 'texto' => 'Compras'],
+        ['ruta' => 'app.compras', 'activa' => 'app.compras*', 'icono' => 'shopping_cart', 'texto' => 'Compras'],
         ['ruta' => 'app.clientes', 'icono' => 'group', 'texto' => 'Clientes'],
         ['ruta' => 'app.productos', 'icono' => 'inventory_2', 'texto' => 'Productos'],
         ['ruta' => 'app.empresas', 'icono' => 'apartment', 'texto' => 'Empresas', 'activa' => 'app.empresas*'],

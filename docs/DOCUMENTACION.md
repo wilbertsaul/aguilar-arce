@@ -1121,7 +1121,7 @@ pruebas contra SUNAT beta, las consultas al contador ni el despliegue.
 
 Orden: la fase 1 va primero. La 2 es independiente. Las fases 4 y 5 necesitan la 3.
 
-### Fase 1: implementada (rama `feat/pos-fase-1`, sin desplegar)
+### Fase 1: implementada (rama `feat/pos-fase-1`, commit `e157301`, sin desplegar)
 
 | Tema | Qué quedó |
 |---|---|
@@ -1136,6 +1136,19 @@ Orden: la fase 1 va primero. La 2 es independiente. Las fases 4 y 5 necesitan la
 | IGV por fecha | `TasaIgv::vigente()`, `Empresa::tasaIgv()` y la tasa guardada en cada línea. La nota de crédito usa la tasa del comprobante que modifica. En el panel está "Tasas de IGV"; un régimen especial solo se puede elegir si tiene una tasa cargada (hoy no hay ninguna). |
 | Registro | La etiqueta dice "Usuario" y se agregó el aviso "Con este correo iniciarás sesión". |
 | Pruebas | `UsuariosPorEmpresaTest`, que también recorre todas las rutas GET de `/app` con un usuario de otra empresa. |
+
+### Fase 2: implementada (rama `feat/pos-fase-1`, sin desplegar)
+
+| Tema | Qué quedó |
+|---|---|
+| Casillas | Casilla por fila, casilla de la página y "Elegir los N del filtro". La selección se revisa en el servidor contra el lote de la empresa. |
+| Descarga masiva | `ComprasService::descargarSeleccion()` reutiliza `encolar()`: lo ya descargado o en cola no se vuelve a pedir ni gasta cupo. Antes de empezar dice cuántos se pedirán y cuánto cupo queda; si no alcanza, ofrece "Descargar solo N". Desde el plan Intermedio (`permite_lote`). |
+| Fallidos y ZIP | "Reintentar los fallidos" y "ZIP de los seleccionados" (los ids viajan en la sesión, no en la URL). Si falta el PDF dice "PDF no disponible". |
+| SSCO: datos | Migración `2026_12_19_000002`: `ssco_sujetos` (único por RUC y lista) y `ssco_importaciones`. No guarda representantes ni socios. |
+| SSCO: sincronización | `SscoService` y comando `sunat:ssco` (diario 06:30, `--forzar`). Usa `If-Modified-Since`, HTTPS, tiempo y tamaño máximos; lee columnas por encabezado y agrupa por RUC. Si el archivo cambió de formato, llega vacío o trae menos de la mitad, conserva la lista anterior. Quien sale queda inactivo con fecha. URL en `config/services.php` (`sunat_ssco`). |
+| SSCO: pantallas | En Compras: etiqueta "Figura en la lista SSCO", filtro "Solo SSCO" y aviso del periodo. Página `app/compras/ssco` con buscador y enlaces a SUNAT. En el panel: "Listas SSCO" con el historial y un indicador rojo si la última revisión falló. Si la lista está vieja lo dice; nunca dice "RUC limpio". |
+| Pendiente | El aviso SSCO en proveedores e ingreso a almacén llega con el almacén (fase 3). |
+| Pruebas | `ComprasTest` (selección, límite, resumen, fallidos, ZIP, PDF faltante, SSCO) y `SscoTest` (archivos simulados, sin llamar a SUNAT). |
 
 ## D10. Riesgos
 

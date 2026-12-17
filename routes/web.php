@@ -119,6 +119,7 @@ Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(functi
         ->whereNumber('operacion')->whereIn('tipo', ['xml', 'cdr'])
         ->middleware('throttle:60,1')->name('ventas.anulaciones.archivo');
     Route::get('/compras', [AppCuentaController::class, 'compras'])->name('compras');
+    Route::get('/compras/ssco', [AppCuentaController::class, 'ssco'])->name('compras.ssco');
     Route::get('/compras/{item}/{tipo}', [CompraArchivoController::class, 'archivo'])
         ->whereNumber('item')->whereIn('tipo', ['xml', 'cdr', 'pdf'])
         ->middleware('throttle:60,1')->name('compras.archivo');

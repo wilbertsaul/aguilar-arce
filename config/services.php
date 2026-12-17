@@ -38,6 +38,24 @@ return [
         'timeout' => (int) env('JSONPE_TIMEOUT', 15),
     ],
 
+    /*
+    | Listas públicas de SUNAT de sujetos sin capacidad operativa (SSCO).
+    | Se revisan una vez al día (comando sunat:ssco).
+    */
+    'sunat_ssco' => [
+        'base_url' => env('SUNAT_SSCO_BASE_URL', 'https://www.sunat.gob.pe/padronesnotificaciones'),
+        'archivos' => [
+            'ssco' => 'ssco/sujesincapacidadOperativa.xlsx',
+            'relacion' => 'relacion-ssco/relacion-ssco.xlsx',
+        ],
+        'paginas' => [
+            'ssco' => 'https://www.sunat.gob.pe/padronesnotificaciones/sujeSinCapacidadOperativa.html',
+            'relacion' => 'https://www.sunat.gob.pe/padronesnotificaciones/relacion-ssco.html',
+        ],
+        'timeout' => (int) env('SUNAT_SSCO_TIMEOUT', 60),
+        'max_mb' => 20,
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

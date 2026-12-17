@@ -56,7 +56,10 @@ class CompraArchivoController extends Controller
         $zip->open($tmp, ZipArchive::CREATE | ZipArchive::OVERWRITE);
         $total = 0;
 
-        foreach ($lote->items()->where('estado', 'ok')->cursor() as $item) {
+        // Solo los elegidos en la pantalla (guardados en la sesión), siempre dentro de este lote.
+        $elegidos = $request->boolean('seleccion') ? (array) $request->session()->get('compras-zip.'.$lote->id, []) : null;
+
+        foreach ($lote->items()->where('estado', 'ok')->when($elegidos !== null, fn ($q) => $q->whereIn('id', $elegidos))->cursor() as $item) {
             $carpeta = $item->ruc_emisor.'/'.$item->tipo_comprobante.'-'.$item->numero();
 
             foreach (['xml' => '', 'cdr' => 'R-', 'pdf' => ''] as $tipo => $prefijo) {

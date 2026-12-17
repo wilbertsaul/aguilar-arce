@@ -9,9 +9,10 @@ use App\Models\JsonpeConsumo;
 use App\Models\Lote;
 use App\Models\LoteItem;
 use App\Models\Plan;
+use App\Models\SscoSujeto;
 use App\Models\User;
-use App\Services\CupoService;
 use App\Services\Creditos\ComprobanteCacheService;
+use App\Services\CupoService;
 use App\Services\Facturacion\ComprasService;
 use App\Services\Facturacion\EmpresaService;
 use App\Services\JsonPe\JsonPeClientService;
@@ -279,5 +280,117 @@ class ComprasTest extends TestCase
         $this->assertNull(Lote::whereNull('empresa_id')->find($lote->id));
         $this->assertTrue($lote->esCompras());
         $this->assertSame(LoteItem::DESCARGABLES, ['listado', 'error', 'sin_credito']);
+    }
+
+    public function test_descargar_seleccion_ignora_ajenos_y_lo_ya_descargado(): void
+    {
+        $lote = $this->listar();
+        [, , $otraEmpresa] = $this->cuentaConEmpresa('20000000044', cupo: 5, lote: true);
+        $ajeno = app(ComprasService::class)->listar($otraEmpresa, $this->periodo, $otraEmpresa->cuenta->owner)->fresh()->items()->first();
+        $ids = $lote->items()->pluck('id')->all();
+
+        $n = app(ComprasService::class)->descargarSeleccion($lote, [...$ids, $ajeno->id]);
+
+        $this->assertSame(2, $n);
+        $this->assertSame(2, $this->llamadasJsonpe);
+        $this->assertSame('listado', $ajeno->fresh()->estado);
+
+        // Repetir no vuelve a pedir ni gasta cupo.
+        $this->assertSame(0, app(ComprasService::class)->descargarSeleccion($lote->fresh(), $ids));
+        $this->assertSame(2, $this->llamadasJsonpe);
+    }
+
+    public function test_descargar_seleccion_respeta_el_limite_y_el_plan(): void
+    {
+        $lote = $this->listar();
+        $this->assertSame(1, app(ComprasService::class)->descargarSeleccion($lote, $lote->items()->pluck('id')->all(), 1));
+        $this->assertSame(1, $lote->items()->where('estado', 'ok')->count());
+
+        [$sinLote, , $empresa] = $this->cuentaConEmpresa('20000000052', cupo: 5, lote: false);
+        $otro = app(ComprasService::class)->listar($empresa, $this->periodo, $sinLote)->fresh();
+        $this->expectExceptionMessage('desde el plan Intermedio');
+        app(ComprasService::class)->descargarSeleccion($otro, $otro->items()->pluck('id')->all());
+    }
+
+    public function test_pantalla_resume_antes_de_descargar_y_avisa_si_no_alcanza(): void
+    {
+        $this->propuesta[] = $this->fila('20777777771', 'PROVEEDOR TRES SA', 'F002', '9', '10.00');
+        $lote = $this->listar();
+        $ids = $lote->items()->pluck('id')->map(fn ($id) => (string) $id)->all();
+
+        Livewire::actingAs($this->dueno)->test(Lista::class)
+            ->set('seleccion', $ids)
+            ->call('prepararDescarga')
+            ->assertSet('resumen.pedir', 3)
+            ->assertSet('resumen.cupo', 2)
+            ->assertSee('Tus descargas no alcanzan para todos')
+            ->assertSee('Descargar solo 2')
+            ->call('confirmarDescarga', 2)
+            ->assertSet('seleccion', []);
+
+        $this->assertSame(2, $lote->items()->where('estado', 'ok')->count());
+        $this->assertSame(2, $this->llamadasJsonpe);
+    }
+
+    public function test_elegir_todo_el_filtro_y_reintentar_los_fallidos(): void
+    {
+        $lote = $this->listar();
+        $this->jsonpeFalla = true;
+
+        Livewire::actingAs($this->dueno)->test(Lista::class)
+            ->set('buscar', 'PROVEEDOR UNO')
+            ->call('elegirTodoElFiltro')
+            ->call('prepararDescarga')->assertSet('resumen.pedir', 1)
+            ->call('confirmarDescarga');
+        $this->assertSame('error', $lote->items()->where('serie', 'F001')->value('estado'));
+        $this->assertSame('listado', $lote->items()->where('serie', 'E001')->value('estado'));
+
+        $this->jsonpeFalla = false;
+        Livewire::actingAs($this->dueno)->test(Lista::class)
+            ->assertSee('Reintentar los fallidos')
+            ->call('reintentarFallidos');
+        $this->assertSame('ok', $lote->items()->where('serie', 'F001')->value('estado'));
+    }
+
+    public function test_zip_de_los_seleccionados_solo_lleva_lo_elegido(): void
+    {
+        $lote = $this->listar();
+        app(ComprasService::class)->descargarTodo($lote);
+        $uno = $lote->items()->where('serie', 'F001')->first();
+
+        Livewire::actingAs($this->dueno)->test(Lista::class)
+            ->set('seleccion', [(string) $uno->id])
+            ->call('zipSeleccion')
+            ->assertRedirect(route('app.compras.zip', ['lote' => $lote->id, 'seleccion' => 1]));
+
+        $r = $this->actingAs($this->dueno)->withSession(['compras-zip.'.$lote->id => [$uno->id]])
+            ->get(route('app.compras.zip', ['lote' => $lote->id, 'seleccion' => 1]))->assertOk();
+        $zip = new \ZipArchive;
+        $zip->open($r->baseResponse->getFile()->getPathname());
+        $nombres = collect(range(0, $zip->numFiles - 1))->map(fn ($i) => $zip->getNameIndex($i));
+        $this->assertTrue($nombres->contains(fn ($n) => str_contains($n, 'F001')));
+        $this->assertFalse($nombres->contains(fn ($n) => str_contains($n, 'E001')));
+    }
+
+    public function test_sin_pdf_dice_pdf_no_disponible(): void
+    {
+        $lote = $this->listar();
+        app(ComprasService::class)->descargarTodo($lote);
+        Storage::disk('local')->delete($lote->items()->where('serie', 'F001')->first()->archivo('pdf'));
+
+        Livewire::actingAs($this->dueno)->test(Lista::class)->assertSee('PDF no disponible');
+    }
+
+    public function test_marca_a_los_proveedores_de_la_lista_ssco(): void
+    {
+        $this->listar();
+        SscoSujeto::create(['ruc' => '20888888881', 'lista' => 'ssco', 'razon_social' => 'PROVEEDOR DOS EIRL']);
+
+        Livewire::actingAs($this->dueno)->test(Lista::class)
+            ->assertSee('Figura en la lista SSCO')
+            ->assertSee('1 comprobante es de un proveedor que figura')
+            ->set('soloSsco', true)
+            ->assertSee('PROVEEDOR DOS EIRL')
+            ->assertDontSee('PROVEEDOR UNO SAC');
     }
 }

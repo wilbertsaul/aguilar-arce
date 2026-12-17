@@ -20,4 +20,7 @@ Schedule::command('facturacion:reintentar')->everyTenMinutes()->withoutOverlappi
 Schedule::command('facturacion:tickets')->everyTenMinutes()->withoutOverlapping();
 
 // Comprobante de BYT SOLUTION por pagos de planes (si la función está activa).
+// Listas SSCO de SUNAT: solo descarga si el archivo cambió.
+Schedule::command('sunat:ssco')->dailyAt('06:30')->withoutOverlapping();
+
 Schedule::command('byt:comprobantes')->hourly()->withoutOverlapping();
