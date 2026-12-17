@@ -60,6 +60,18 @@ class ViewCuenta extends ViewRecord
                         Notification::make()->danger()->title($e->getMessage())->send();
                     }
                 }),
+            Action::make('pruebaPos')
+                ->label(fn (Cuenta $record) => $record->prueba_pos ? 'Quitar POS de prueba' : 'Habilitar POS de prueba')
+                ->icon('heroicon-o-beaker')
+                ->color('gray')
+                ->requiresConfirmation()
+                ->modalDescription(fn (Cuenta $record) => $record->prueba_pos
+                    ? 'La cuenta vuelve a depender de su plan para el punto de venta. Las empresas no cambian de rubro: si el plan no lo incluye, solo podrán pasar a «Ninguno».'
+                    : 'Para cuentas de prueba: podrán elegir y cambiar el rubro (Market, Ferretería, Hotel) aunque su plan aún no incluya el punto de venta. El rubro igual queda fijo cuando la empresa emite su primer comprobante real.')
+                ->action(function (Cuenta $record) {
+                    $record->update(['prueba_pos' => ! $record->prueba_pos]);
+                    Notification::make()->success()->title($record->prueba_pos ? 'POS de prueba habilitado' : 'POS de prueba quitado')->send();
+                }),
             Action::make('suspender')
                 ->label('Suspender')
                 ->color('danger')

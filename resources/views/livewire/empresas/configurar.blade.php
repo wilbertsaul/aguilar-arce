@@ -160,7 +160,10 @@
         @if ($seccion === 'venta')
             <div class="space-y-3">
                 <h2 class="font-semibold text-byt-navy">Punto de venta</h2>
-                @if ($puedeCambiarPos)
+                @if ($rubroFijo)
+                    <p class="text-sm">{{ $empresa->posNombre() }}</p>
+                    <p class="text-xs text-byt-grey">{{ $rubroFijo }}</p>
+                @elseif ($puedeCambiarPos)
                     <div class="flex flex-wrap items-end gap-3">
                         <div class="min-w-56"><label class="byt-label" for="pos_tipo">Tipo</label>
                             <select id="pos_tipo" wire:model="pos_tipo" class="byt-input">
@@ -169,7 +172,8 @@
                         <button type="button" wire:click="guardarPos" wire:confirm="Cambiará lo que esta empresa usa para vender. No se borra nada de lo ya registrado. ¿Continuar?" class="btn-byt">Cambiar</button>
                     </div>
                     @error('pos_tipo')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
-                    <p class="text-xs text-byt-grey">{{ $motivoPos ?: 'Con «Ninguno» la empresa solo usa el facturador.' }}</p>
+                    <p class="text-xs text-byt-grey">{{ $motivoPos ?: 'Con «Ninguno» la empresa solo usa el facturador.' }}
+                        Mientras solo emita en pruebas (beta) puedes cambiarlo; con el primer comprobante real el rubro queda fijo.</p>
                 @else
                     <p class="text-sm">{{ $empresa->posNombre() }} <span class="text-byt-grey">· Solo el dueño de la cuenta puede cambiarlo.</span></p>
                 @endif

@@ -511,6 +511,7 @@ class Configurar extends Component
             'puedeConfigurar' => $this->puede('configurar', $empresa),
             'puedeCambiarPos' => $this->puede('cambiar_pos', $empresa),
             'motivoPos' => $this->seccion === 'venta' ? app(EmpresaService::class)->motivoNoPos($empresa->cuenta, 'market') : null,
+            'rubroFijo' => $this->seccion === 'venta' ? app(EmpresaService::class)->motivoRubroFijo($empresa) : null,
             'regimenes' => $this->seccion === 'venta' ? TasaIgv::disponibles() : [],
             'productosDistintos' => $this->seccion === 'venta' ? $empresa->productos()->where('afectacion', '!=', $empresa->afectacion_defecto)->count() : 0,
             'verPlan' => ! auth()->user()->limitadoPorEmpresa(),

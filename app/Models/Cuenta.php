@@ -19,10 +19,10 @@ class Cuenta extends Model
 
     protected $fillable = [
         'owner_user_id', 'nombre', 'fact_tipo_doc', 'fact_num_doc', 'fact_nombre',
-        'fact_direccion', 'estado', 'interna', 'prueba_solicitada',
+        'fact_direccion', 'estado', 'interna', 'prueba_solicitada', 'prueba_pos',
     ];
 
-    protected $casts = ['prueba_solicitada' => 'boolean', 'interna' => 'boolean'];
+    protected $casts = ['prueba_solicitada' => 'boolean', 'interna' => 'boolean', 'prueba_pos' => 'boolean'];
 
     public function owner(): BelongsTo
     {
@@ -96,10 +96,13 @@ class Cuenta extends Model
         return ! $this->estaSuspendida() && (bool) $this->suscripcionVigente()?->plan?->permite_whatsapp;
     }
 
-    /** Su plan vigente incluye el punto de venta (Market, Ferretería u Hotel). */
+    /**
+     * Su plan vigente incluye el punto de venta (Market, Ferretería u Hotel), o
+     * es una cuenta de prueba habilitada desde el panel.
+     */
     public function permitePos(): bool
     {
-        return ! $this->estaSuspendida() && (bool) $this->suscripcionVigente()?->plan?->permite_pos;
+        return ! $this->estaSuspendida() && ($this->prueba_pos || (bool) $this->suscripcionVigente()?->plan?->permite_pos);
     }
 
     public function documentoFacturacion(): string

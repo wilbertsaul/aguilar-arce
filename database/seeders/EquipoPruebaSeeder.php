@@ -151,6 +151,9 @@ class EquipoPruebaSeeder extends Seeder
             $cuenta->usuarios()->attach($dueno->id, ['rol' => 'dueno']);
         }
 
+        // Cuenta de prueba: puede usar y cambiar el punto de venta aunque el plan aún no lo incluya.
+        $cuenta->update(['prueba_pos' => true]);
+
         if (! $cuenta->suscripcionVigente()) {
             if (! Plan::facturacion()->where('slug', 'fact-intermedio-mensual')->exists()) {
                 $this->call(PlanFacturacionSeeder::class);
@@ -170,13 +173,12 @@ class EquipoPruebaSeeder extends Seeder
             if (EmpresaService::rucRegistrado($datos['ruc'])) {
                 throw new RuntimeException("El RUC {$datos['ruc']} ya está en otra cuenta de tu base local.");
             }
+            // El rubro solo se fija al crearla: si luego lo cambias en la empresa, volver a ejecutar el seeder lo respeta.
             $empresa = app(EmpresaService::class)->crear($cuenta, [
                 'ruc' => $datos['ruc'], 'razon_social' => $datos['razon_social'], 'nombre_comercial' => $datos['comercial'],
+                'pos_tipo' => $datos['pos'],
             ]);
         }
-
-        // Tipo de punto de venta: en local se fija directo, sin depender de que el plan tenga el POS activo.
-        $empresa->update(['pos_tipo' => $datos['pos']]);
 
         if ($empresa->produccion) {
             return $empresa;

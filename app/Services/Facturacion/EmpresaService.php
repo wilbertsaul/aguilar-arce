@@ -127,10 +127,30 @@ class EmpresaService
             : 'El punto de venta está incluido desde el plan '.$planes[0].'. Con tu plan actual elige «Ninguno».';
     }
 
+    /**
+     * Motivo por el que el rubro ya no se puede cambiar, o null. Una vez elegido
+     * un rubro (Market, Ferretería u Hotel), queda fijo en cuanto la empresa emite
+     * su primer comprobante real (producción). Mientras solo haya pruebas (beta),
+     * se puede cambiar. Desde «Ninguno» siempre se puede elegir un rubro.
+     */
+    public function motivoRubroFijo(Empresa $empresa): ?string
+    {
+        if (! $empresa->tienePos()) {
+            return null;
+        }
+
+        return $empresa->comprobantes()->where('ambiente', 'produccion')->exists()
+            ? 'El rubro ('.$empresa->posNombre().') ya no se puede cambiar: la empresa emitió comprobantes reales con él.'
+            : null;
+    }
+
     /** Cambia el tipo de punto de venta. No borra nada de lo ya registrado. */
     public function cambiarPos(Empresa $empresa, string $tipo): void
     {
-        if ($motivo = $this->motivoNoPos($empresa->cuenta, $tipo)) {
+        if ($tipo === $empresa->pos_tipo) {
+            return;
+        }
+        if ($motivo = $this->motivoRubroFijo($empresa) ?? $this->motivoNoPos($empresa->cuenta, $tipo)) {
             throw new RuntimeException($motivo);
         }
 

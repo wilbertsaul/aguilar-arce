@@ -396,6 +396,49 @@ class FerreteriaTest extends TestCase
         $this->assertSame(2.0, $c->precioPara(10));
     }
 
+    public function test_el_rubro_se_cambia_en_cuentas_de_prueba_y_queda_fijo_con_el_primer_comprobante_real(): void
+    {
+        $servicio = app(\App\Services\Facturacion\EmpresaService::class);
+
+        // Sin POS en el plan ni marca de prueba: no puede pasar a otro rubro.
+        try {
+            $servicio->cambiarPos($this->empresa, 'market');
+            $this->fail('Debió exigir un plan con punto de venta.');
+        } catch (\RuntimeException) {
+        }
+
+        // Cuenta de prueba: cambia libremente mientras solo emita en beta.
+        $this->cuenta->update(['prueba_pos' => true]);
+        $this->abrirCaja();
+        $this->vender(['items' => [['producto_id' => $this->clavo->id, 'cantidad' => 1]], 'pagos' => [['medio' => 'efectivo', 'monto' => 1]]]);
+        $servicio->cambiarPos($this->empresa->fresh(), 'market');
+        $this->assertSame('market', $this->empresa->fresh()->pos_tipo);
+
+        // Primer comprobante real: el rubro queda fijo.
+        \App\Models\Comprobante::query()->update(['ambiente' => 'produccion']);
+        $this->assertNotNull($servicio->motivoRubroFijo($this->empresa->fresh()));
+        try {
+            $servicio->cambiarPos($this->empresa->fresh(), 'ferreteria');
+            $this->fail('Debió quedar fijo.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('comprobantes reales', $e->getMessage());
+        }
+        $this->assertSame('market', $this->empresa->fresh()->pos_tipo);
+
+        Livewire::actingAs($this->dueno)->test(\App\Livewire\Empresas\Configurar::class, ['empresa' => $this->empresa->fresh()])
+            ->call('ir', 'venta')->assertSee('ya no se puede cambiar')
+            ->set('pos_tipo', 'ninguno')->call('guardarPos')->assertHasErrors('pos_tipo');
+
+        // Una empresa que solo facturaba («Ninguno») sí puede elegir su rubro aunque tenga comprobantes reales.
+        $this->empresa->update(['pos_tipo' => 'ninguno']);
+        $servicio->cambiarPos($this->empresa->fresh(), 'ferreteria');
+        $this->assertSame('ferreteria', $this->empresa->fresh()->pos_tipo);
+
+        // Quitar la marca de prueba devuelve la regla del plan.
+        $this->cuenta->update(['prueba_pos' => false]);
+        $this->assertFalse($this->cuenta->fresh()->permitePos());
+    }
+
     private static function xml(string $ruc): string
     {
         return <<<XML
