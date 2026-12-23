@@ -78,7 +78,7 @@
                     <label class="byt-label">Documento</label>
                     <select wire:model.live="cliente.tipo_doc" class="byt-input">
                         @foreach (\App\Models\Cliente::TIPOS_DOC as $k => $l)
-                            @if ($tipo_doc !== '01' || $k === '6')<option value="{{ $k }}">{{ $l }}</option>@endif
+                            @if ($tipo_doc !== '01' || (string) $k === '6')<option value="{{ $k }}">{{ $l }}</option>@endif
                         @endforeach
                     </select>
                 </div>

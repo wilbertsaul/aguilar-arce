@@ -30,7 +30,7 @@
             <div class="grid sm:grid-cols-[180px_1fr] gap-4">
                 <div><label class="byt-label">Documento</label>
                     <select wire:model.live="form.tipo_doc" class="byt-input">
-                        @foreach (\App\Models\Cliente::TIPOS_DOC as $k => $l)@if ($k !== '0')<option value="{{ $k }}">{{ $l }}</option>@endif @endforeach
+                        @foreach (\App\Models\Cliente::TIPOS_DOC as $k => $l)@if ((string) $k !== '0')<option value="{{ $k }}">{{ $l }}</option>@endif @endforeach
                     </select></div>
                 <div><label class="byt-label">Número</label>
                     <div class="flex gap-2">

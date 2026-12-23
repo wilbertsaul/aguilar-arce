@@ -247,6 +247,23 @@ class VentasTest extends TestCase
         $this->assertSame('FP01-1', $c->numeroCompleto());
     }
 
+    public function test_la_pantalla_ofrece_el_documento_del_cliente_segun_boleta_o_factura(): void
+    {
+        $lw = Livewire::actingAs($this->dueno())->test(Emitir::class, ['cuenta' => $this->cuenta])
+            ->assertSeeHtml('<option value="1">DNI</option>')
+            ->assertSeeHtml('<option value="6">RUC</option>');
+
+        $lw->set('tipo_doc', '01')
+            ->assertSet('cliente.tipo_doc', '6')
+            ->assertSeeHtml('<option value="6">RUC</option>')
+            ->assertDontSeeHtml('<option value="1">DNI</option>');
+
+        $lw->set('tipo_doc', '03')
+            ->assertSet('cliente.tipo_doc', '1')
+            ->assertSeeHtml('<option value="1">DNI</option>')
+            ->assertSeeHtml('<option value="0">Sin documento</option>');
+    }
+
     public function test_boleta_anonima_hasta_700_y_sin_gastar_cupo_ni_numero_si_falla(): void
     {
         $anonimo = ['cliente' => ['tipo_doc' => '0', 'num_doc' => '00000000', 'nombre' => 'CLIENTES VARIOS']];
