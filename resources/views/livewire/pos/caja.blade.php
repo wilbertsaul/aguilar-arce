@@ -50,7 +50,7 @@
     @else
         <div class="bg-white rounded-2xl border border-byt-line p-6">
             <h2 class="font-semibold text-byt-navy">{{ $turno->caja->nombre }} · abierta desde {{ $turno->abierto_at->format('d/m/Y H:i') }}</h2>
-            <p class="text-sm text-byt-grey mt-1">Monto inicial {{ $sym }} {{ number_format($turno->monto_inicial, 2) }} · {{ (int) ($ventas->n ?? 0) }} ventas por {{ $sym }} {{ number_format((float) ($ventas->total ?? 0), 2) }}</p>
+            <p class="text-sm text-byt-grey mt-1">Monto inicial {{ $sym }} {{ number_format($turno->monto_inicial, 2) }} · {{ (int) ($ventas->n ?? 0) }} ventas por {{ $sym }} {{ number_format((float) ($ventas->total ?? 0), 2) }}@if ($reembolsos > 0) · devoluciones pagadas {{ $sym }} {{ number_format($reembolsos, 2) }}@endif</p>
 
             <h3 class="text-sm font-semibold text-byt-navy mt-5">Ingreso o egreso de efectivo</h3>
             <div class="grid sm:grid-cols-[130px_130px_1fr_auto] gap-2 mt-2 items-start">

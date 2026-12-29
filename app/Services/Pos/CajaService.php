@@ -6,6 +6,7 @@ use App\Models\Abono;
 use App\Models\Caja;
 use App\Models\CajaMovimiento;
 use App\Models\CajaTurno;
+use App\Models\Devolucion;
 use App\Models\Empresa;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -84,14 +85,15 @@ class CajaService
     /**
      * Lo que debería haber por medio de pago. Efectivo: apertura + ventas en
      * efectivo + ingresos − egresos (el vuelto ya está descontado del pago).
+     * Los reembolsos de devoluciones restan en el turno en que se pagaron, por eso
+     * las ventas anuladas no se quitan aquí (se contarían dos veces).
      *
      * @return array<string, float>
      */
     public function esperado(CajaTurno $turno): array
     {
         $esperado = array_fill_keys(array_keys(CajaTurno::MEDIOS), 0.0);
-        $pagos = $turno->pagos()->whereHas('venta', fn ($q) => $q->where('estado', '!=', 'anulada'))
-            ->selectRaw('medio, sum(monto) as total')->groupBy('medio')->pluck('total', 'medio');
+        $pagos = $turno->pagos()->selectRaw('medio, sum(monto) as total')->groupBy('medio')->pluck('total', 'medio');
 
         foreach ($pagos as $medio => $total) {
             $esperado[$medio] = round((float) $total, 2);
@@ -101,6 +103,11 @@ class CajaService
         $abonos = Abono::where('turno_id', $turno->id)->selectRaw('medio, sum(monto) as total')->groupBy('medio')->pluck('total', 'medio');
         foreach ($abonos as $medio => $total) {
             $esperado[$medio] = round(($esperado[$medio] ?? 0) + (float) $total, 2);
+        }
+
+        $reembolsos = Devolucion::where('turno_id', $turno->id)->whereNotNull('medio')->selectRaw('medio, sum(reembolso) as total')->groupBy('medio')->pluck('total', 'medio');
+        foreach ($reembolsos as $medio => $total) {
+            $esperado[$medio] = round(($esperado[$medio] ?? 0) - (float) $total, 2);
         }
 
         $mov = $turno->movimientos()->selectRaw('tipo, sum(monto) as total')->groupBy('tipo')->pluck('total', 'tipo');

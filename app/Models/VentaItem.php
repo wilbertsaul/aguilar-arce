@@ -19,6 +19,11 @@ class VentaItem extends Model
         'total' => 'float', 'costo' => 'float',
     ];
 
+    public function devoluciones(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DevolucionItem::class);
+    }
+
     public function producto(): BelongsTo
     {
         return $this->belongsTo(Producto::class);

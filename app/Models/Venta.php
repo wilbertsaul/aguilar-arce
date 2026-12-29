@@ -19,11 +19,11 @@ class Venta extends Model
     protected $fillable = [
         'empresa_id', 'user_id', 'turno_id', 'numero', 'clave', 'documento', 'origen', 'estado',
         'cli_tipo_doc', 'cli_num_doc', 'cli_nombre', 'subtotal', 'descuento', 'total', 'pagado', 'vuelto', 'comprobante_id',
-        'forma_pago', 'saldo', 'cotizacion_id',
+        'forma_pago', 'saldo', 'cotizacion_id', 'devuelto',
     ];
 
     protected $casts = [
-        'subtotal' => 'float', 'descuento' => 'float', 'total' => 'float', 'pagado' => 'float', 'vuelto' => 'float', 'saldo' => 'float',
+        'subtotal' => 'float', 'descuento' => 'float', 'total' => 'float', 'pagado' => 'float', 'vuelto' => 'float', 'saldo' => 'float', 'devuelto' => 'float',
     ];
 
     public function empresa(): BelongsTo
@@ -61,6 +61,17 @@ class Venta extends Model
         return $this->belongsTo(Comprobante::class);
     }
 
+    public function devoluciones(): HasMany
+    {
+        return $this->hasMany(Devolucion::class);
+    }
+
+    /** Lo que aún se puede devolver (total menos lo ya devuelto). */
+    public function porDevolver(): float
+    {
+        return max(0, round($this->total - $this->devuelto, 2));
+    }
+
     public function documentoNombre(): string
     {
         return self::DOCUMENTOS[$this->documento] ?? $this->documento;
@@ -71,6 +82,9 @@ class Venta extends Model
     {
         if ($this->estado === 'anulada') {
             return 'Anulada';
+        }
+        if ($this->devuelto > 0) {
+            return 'Devolución parcial';
         }
 
         return match ($this->comprobante?->estado) {

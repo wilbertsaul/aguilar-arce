@@ -120,6 +120,7 @@ Route::middleware(['auth', 'cuenta'])->prefix('app')->name('app.')->group(functi
     Route::get('/pos/cotizaciones', [AppCuentaController::class, 'posCotizaciones'])->name('pos.cotizaciones');
     Route::get('/pos/cotizaciones/{cotizacion}/pdf', CotizacionPdfController::class)->whereNumber('cotizacion')->middleware('throttle:30,1')->name('pos.cotizacion.pdf');
     Route::get('/pos/creditos', [AppCuentaController::class, 'posCreditos'])->name('pos.creditos');
+    Route::get('/pos/reportes', [AppCuentaController::class, 'posReportes'])->name('pos.reportes');
     Route::get('/almacen', [AppCuentaController::class, 'posAlmacen'])->name('almacen');
     Route::get('/pos/ticket/{venta}', PosTicketController::class)->whereNumber('venta')->middleware('throttle:60,1')->name('pos.ticket');
     Route::get('/ventas', [AppCuentaController::class, 'ventas'])->name('ventas');

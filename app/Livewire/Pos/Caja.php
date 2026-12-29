@@ -95,6 +95,7 @@ class Caja extends Component
             'esperado' => $turno ? $cajas->esperado($turno) : [],
             'movimientos' => $turno ? $turno->movimientos()->latest('id')->get() : collect(),
             'ventas' => $turno ? $turno->ventas()->where('estado', '!=', 'anulada')->selectRaw('count(*) as n, coalesce(sum(total),0) as total')->first() : null,
+            'reembolsos' => $turno ? (float) \App\Models\Devolucion::where('turno_id', $turno->id)->sum('reembolso') : 0.0,
             'medios' => CajaTurno::MEDIOS,
             'resumenCierre' => $this->cerrado && $empresa ? CajaTurno::where('empresa_id', $empresa->id)->where('user_id', auth()->id())->find($this->cerrado) : null,
         ]);

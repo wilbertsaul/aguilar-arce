@@ -506,6 +506,7 @@ class Vender extends Component
             'empresas' => $this->empresas(),
             'empresaActual' => $empresa,
             'sinPos' => $this->sinPos(),
+            'puedeAdministrar' => $empresa && $user->puede('administrar_pos', $empresa),
             'turno' => $empresa ? $cajas->turnoDe($empresa, $user) : null,
             'resultados' => $empresa && mb_strlen($texto) >= 2 ? $this->resultados($texto) : collect(),
             'rapidos' => $empresa ? Producto::where('empresa_id', $empresa->id)->where('activo', true)->where('boton_rapido', true)->orderBy('descripcion')->limit(16)->get() : collect(),

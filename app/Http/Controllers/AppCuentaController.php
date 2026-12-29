@@ -92,6 +92,11 @@ class AppCuentaController extends Controller
         return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'pos.creditos', 'titulo' => 'Ventas al crédito']);
     }
 
+    public function posReportes(Request $request): View
+    {
+        return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'pos.reportes', 'titulo' => 'Reportes de ventas']);
+    }
+
     public function posAlmacen(Request $request): View
     {
         return view('app.catalogo', ['cuenta' => $request->attributes->get('cuenta'), 'componente' => 'pos.almacen', 'titulo' => 'Almacén']);

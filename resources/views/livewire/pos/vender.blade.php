@@ -24,6 +24,7 @@
                 <a href="{{ route('app.pos.ventas', ['empresa' => $empresaActual?->id]) }}" class="btn-byt-outline !py-1.5 text-sm">Ventas</a>
                 <a href="{{ route('app.pos.cotizaciones', ['empresa' => $empresaActual?->id]) }}" class="btn-byt-outline !py-1.5 text-sm">Cotizaciones</a>
                 <a href="{{ route('app.pos.creditos', ['empresa' => $empresaActual?->id]) }}" class="btn-byt-outline !py-1.5 text-sm">Créditos</a>
+                @if ($puedeAdministrar)<a href="{{ route('app.pos.reportes', ['empresa' => $empresaActual?->id]) }}" class="btn-byt-outline !py-1.5 text-sm">Reportes</a>@endif
             </div>
         </div>
 

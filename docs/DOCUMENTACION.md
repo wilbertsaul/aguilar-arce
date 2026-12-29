@@ -1182,7 +1182,7 @@ Orden: la fase 1 va primero. La 2 es independiente. Las fases 4 y 5 necesitan la
 | Stock | `Pos\StockService`: kardex que no se edita, costo promedio en entradas, ajuste a lo contado. Productos con código de barras, costo, stock mínimo y botón rápido. Con ventas o kardex, "Eliminar" desactiva. |
 | Pantallas | `app/pos` (buscar o escanear con el foco fijo, botones rápidos, cliente con DNI/RUC, boleta, factura o nota de venta, en espera F4, cobrar F9), `app/pos/caja`, `app/pos/ventas` y ticket de 58/80 mm con QR y hash (`app/pos/ticket/{venta}`). En la empresa: "Reglas de venta". |
 | Estado de la venta | Si SUNAT rechaza el comprobante, la venta se muestra como "Requiere corrección". |
-| Falta de esta fase | Anular o devolver una venta del POS (reponer stock cuando SUNAT acepta la anulación), lotes y vencimientos, bolsas ICBPER (necesita al contador), importar/exportar productos en Excel y reportes. Presentaciones e ingreso a almacén llegaron en la fase 4. |
+| Falta de esta fase | Lotes y vencimientos, bolsas ICBPER (necesita al contador) e importar/exportar productos en Excel. Presentaciones e ingreso a almacén llegaron en la fase 4; anulación, devolución y reportes, después (ver abajo). |
 | Pruebas | `PosTest` (18 casos) y la prueba de aislamiento que recorre todas las rutas `/app`, ahora con una venta del POS. |
 
 ### Fase 4: implementada (rama `feat/pos-fase-1`, sin desplegar)
@@ -1202,7 +1202,21 @@ Orden: la fase 1 va primero. La 2 es independiente. Las fases 4 y 5 necesitan la
 | Rubro | El dueño cambia el rubro (Market, Ferretería, Hotel o Ninguno) en la empresa → "Punto de venta e IGV" mientras la empresa solo haya emitido en beta. Con el primer comprobante real (producción) el rubro queda fijo (`EmpresaService::motivoRubroFijo()`). Desde "Ninguno" siempre se puede elegir un rubro. |
 | Cuentas de prueba | Migración `2026_12_19_000005`: `cuentas.prueba_pos`. Con la marca, la cuenta usa el punto de venta aunque su plan no lo incluya. Se activa en el panel: Cuentas → la cuenta → "Habilitar POS de prueba" (o "Quitar"). `EquipoPruebaSeeder` la activa y ya no pisa el rubro al volver a ejecutarse. |
 | Empresa en el POS | Con más de una empresa con punto de venta, al entrar se elige primero la empresa (tarjetas con RUC, rubro, ambiente y caja abierta) y queda recordada en la sesión (`pos.empresa`). Las 6 pantallas (vender, caja, ventas, cotizaciones, créditos y almacén) muestran siempre la razón social, el RUC, el rubro y si está en beta o producción. «Cambiar de empresa» vuelve a la elección y avisa si se vacía la venta en curso. |
-| Pendiente | Anular o devolver una venta del POS, lotes y vencimientos, Excel, reportes e ICBPER (siguen de la fase 3). El mapeo de compras no convierte unidades del proveedor: si factura por caja, se elige la presentación "caja" en la línea. |
+| Pendiente | Lotes y vencimientos, Excel de productos e ICBPER (siguen de la fase 3). El mapeo de compras no convierte unidades del proveedor: si factura por caja, se elige la presentación "caja" en la línea. |
+
+### Anulación, devolución y reportes del POS: implementados (rama `feat/pos-fase-1`)
+
+| Tema | Qué quedó |
+|---|---|
+| Datos | Migración `2026_12_29_000001`: `devoluciones` (tipo, motivo, monto, lo rebajado del saldo, reembolso con su medio y turno, si repone stock y la nota de crédito) y `devolucion_items`; columna `ventas.devuelto`. Solo agrega; tiene `down()`. |
+| Quién | Dueño o administrador de la empresa (`administrar_pos`). El operador no ve la opción. |
+| Cómo | En Ventas del punto de venta, «Anular o devolver»: anular toda la venta (error al vender) o devolver cantidades por línea, con motivo, medio del reembolso y la casilla «Volver los productos al stock» (desmarcar si están dañados). Muestra antes cuánto se devuelve, cuánto baja del saldo y cuánto sale de la caja. |
+| SUNAT | Boleta o factura aceptada: nota de crédito electrónica en la misma transacción (`Pos\DevolucionService`), serie BC/FC de la empresa, motivo 01 (anulación) o 06 (devolución total) si se devuelve todo de una vez; 07 (por ítem) si es parcial o ya hubo devoluciones. Usa un comprobante del plan. Comprobante pendiente o con error: espera a SUNAT. Rechazado, ya anulado o nota de venta: solo se registra, sin nota. |
+| Dinero | Al crédito, lo devuelto rebaja primero el saldo; solo el exceso se reembolsa. El reembolso sale de la caja abierta de quien lo registra (en efectivo, no más de lo que hay) y `CajaService::esperado()` lo resta en ese turno; los pagos de una venta anulada ya no se quitan del turno original (se contaría dos veces). |
+| Stock | Se repone solo lo que la venta descontó (líneas con movimiento `venta`), en unidad base (cantidad × factor), con movimiento `devolucion` que no se repite. |
+| Estado | La venta queda «Anulada» cuando se devuelve todo y «Devolución parcial» mientras tanto; la lista muestra cada devolución y su nota de crédito. La caja muestra las devoluciones pagadas del turno. |
+| Reportes | Página `app/pos/reportes` (dueño y administrador; botón en el punto de venta y en Ventas). Rango de hasta 366 días, por la fecha de la venta y sin lo devuelto: venta neta, ganancia y margen (costo del momento de la venta), ticket promedio, saldo por cobrar; por producto (100 primeros), por día, por vendedor y por documento; cobrado por medio de pago (pagos + abonos − reembolsos, por la fecha en que ocurrieron). Por producto y por día se descargan en CSV para Excel (separador `;`). |
+| Pruebas | `DevolucionesTest` (7 casos): anulación con nota 01, devolución parcial y el resto con 07, sin caja o sin efectivo, comprobante pendiente o rechazado, permisos, venta al crédito y la pantalla con los reportes. |
 
 ## D10. Riesgos
 
