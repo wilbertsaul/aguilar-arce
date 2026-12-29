@@ -776,7 +776,10 @@ desactivar con una estadía o reservas vigentes.
 
 - Con reserva o directo en mostrador. Exige una habitación libre, limpia y habilitada.
 - Titular y acompañantes: documento, nombres, nacionalidad y contacto, sin superar la capacidad. DNI con la consulta
-  que ya existe; pasaporte y carné de extranjería, a mano.
+  que ya existe; pasaporte, carné de extranjería y documento del país de residencia, a mano.
+- Huésped extranjero: casilla «No domiciliado», país de residencia, número de la Tarjeta Andina de Migración (TAM) y
+  fecha de su último ingreso al Perú, y copia del pasaporte (imagen en el disco privado). Son el sustento de la
+  factura de exportación (C8.7).
 - Historial de estadías del huésped y búsqueda para no volver a escribir sus datos.
 - Ficha de registro imprimible para firmar.
 - Guardar solo los datos necesarios, con acceso restringido. Confirmar con el asesor qué registro de huéspedes y qué
@@ -799,8 +802,24 @@ desactivar con una estadía o reservas vigentes.
 - **Adelantos:** cobrar por anticipado puede obligar a emitir comprobante en ese momento. Propuesta por
   defecto: emitir al recibir cada pago y, al salir, **solo por el saldo**, sin cobrar ni declarar dos veces.
   Validar con el contador antes de programarlo.
-- **Huéspedes no domiciliados:** el hospedaje puede tratarse como exportación (operación `0202`), con requisitos
-  y sustento propios. **Fuera del MVP**: no ofrecerlo ni simularlo con "inafecto".
+- **Factura de exportación a huéspedes no domiciliados (dentro de la fase 5A).** El hospedaje a un turista extranjero
+  no domiciliado es exportación de servicios: factura **sin RUC y sin IGV** (Ley del IGV, Apéndice V; R.S.
+  000005-2023/SUNAT exceptúa el RUC del adquirente en las exportaciones).
+  - Solo para el huésped marcado «No domiciliado» con pasaporte (7) o documento del país de residencia (B), su TAM y la
+    copia del pasaporte. Sin esos datos el sistema no la ofrece.
+  - **Una factura por huésped**, a su nombre; nunca a nombre de un grupo o de una agencia.
+  - Solo las **noches** de hospedaje (y la alimentación incluida, en **línea aparte**) y hasta **60 días** contados
+    desde el último ingreso. Lo que pase de 60 días y los demás consumos (minibar, lavandería, etc.) van en otro
+    comprobante con IGV.
+  - En el XML: tipo de operación de exportación de servicios de hospedaje (catálogo 51) en lugar de `0101`,
+    afectación `40` (exportación) en cada línea y la leyenda de exportación de servicios. El comprobante guarda el
+    tipo de operación para el PDF, el ticket y las notas de crédito.
+  - Requiere que la factura se emita también sin RUC solo en este caso: la venta común a un extranjero sigue siendo
+    **boleta** con pasaporte o carné de extranjería.
+  - **Antes de programarlo, validar con el contador:** el código exacto del catálogo 51 para hospedaje, el texto de la
+    leyenda, cómo se acredita la TAM hoy (física o virtual) y el tratamiento de la alimentación.
+  - **Fuera del alcance:** Tax Free (devolución de IGV a turistas, operación `2106`), que requiere inscripción del
+    establecimiento, y la exportación de otros servicios o bienes.
 
 ### C8.8 Limpieza y mantenimiento
 
@@ -820,7 +839,8 @@ desactivar con una estadía o reservas vigentes.
 
 Venta sin internet, integración con POS bancarios o balanzas, varias sucursales o almacenes, guías de
 remisión, notas de débito, Booking/Airbnb, cerraduras, restaurante con mesas, planillas, contabilidad, puntos
-de fidelidad y aplicación móvil nativa. Dejar el diseño preparado para sucursales, sin construirlas.
+de fidelidad, aplicación móvil nativa y Tax Free (devolución de IGV a turistas). Dejar el diseño preparado para
+sucursales, sin construirlas.
 
 ---
 
@@ -931,7 +951,8 @@ Todas las tablas nuevas llevan `empresa_id`, fechas e índices por empresa. Dine
 | | `habitacion_tipos`, `habitaciones` | Tipo, piso, número, limpieza y servicio | Número único por empresa |
 | | `tarifas` | Tipo, temporada, días y precio | |
 | | `reservas`, `reserva_habitaciones` | Fechas, huésped, origen, estado y tarifa fijada | |
-| | `estadias`, `estadia_huespedes` | Ingreso, salida y personas | |
+| | `estadias`, `estadia_huespedes` | Ingreso, salida y personas; en el huésped, no domiciliado, país, TAM, último ingreso y copia del pasaporte | |
+| Facturación | `comprobantes.tipo_operacion` | `0101` venta interna (por defecto) o el código de exportación de hospedaje | Columna nueva; las líneas de exportación usan afectación `40` |
 | | `habitacion_noches` | **Una fila por habitación y noche ocupada, reservada o bloqueada** | **Único por habitación y fecha** |
 | | `estadia_cargos` | Noches, consumos y otros; venta que los cobró | Un cargo se cobra una sola vez |
 | | `limpiezas` | Habitación, responsable y hora | |
@@ -1115,7 +1136,7 @@ pruebas contra SUNAT beta, las consultas al contador ni el despliegue.
 | 2. Compras | Casillas, descarga masiva y SSCO | 20 min |
 | 3. POS y market | Venta, caja, ticket, productos y stock | 45 min |
 | 4. Ferretería | Medidas, precio por mayor, cotizaciones, crédito y almacén | 25 min |
-| 5A. Hotel: operación | Habitaciones, tarifas, tablero, estadía, limpieza y check-out | 30 min |
+| 5A. Hotel: operación | Habitaciones, tarifas, tablero, estadía, limpieza, check-out y factura de exportación a no domiciliados | 40 min |
 | 5B. Hotel: reservas | Calendario, reservas, adelantos, temporadas y reportes | 30 min |
 | 6. Cierre | Reportes, panel, manual y preparación del despliegue | 20 min |
 
@@ -1215,6 +1236,7 @@ Orden: la fase 1 va primero. La 2 es independiente. Las fases 4 y 5 necesitan la
 | Tasa especial de hoteles y bolsas plásticas | Sin activar | Usarlas en producción; consultar al contador |
 | Adelantos de reservas y registro de huéspedes | Propuesta de D7 | Empezar la fase 5B; consultar al contador |
 | Máximo de habitaciones por plan | Sin límite | Publicar la fase 5A |
+| Factura de exportación de hospedaje: código del catálogo 51, leyenda, TAM y alimentación | Propuesta de C8.7 | Programar esa parte de la fase 5A; consultar al contador |
 
 ---
 
