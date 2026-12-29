@@ -8,18 +8,13 @@
         <div class="bg-white rounded-2xl border border-byt-line p-6">
             <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Punto de venta</h1>
             <p class="text-sm text-byt-grey mt-2">Ninguna de tus empresas tiene punto de venta, o tu usuario no puede vender en ellas.
-                El tipo de punto de venta se elige al crear la empresa.</p>
+                El dueño de la cuenta lo activa en <a href="{{ route('app.empresas') }}" class="underline">Empresas</a> → la empresa → «Punto de venta e IGV».</p>
         </div>
     @else
         <div class="bg-white rounded-2xl border border-byt-line p-4 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
+            <div class="space-y-1">
                 <h1 class="font-byt font-extrabold text-xl text-byt-navy">Punto de venta</h1>
-                @if ($empresas->count() > 1)
-                    <select wire:model.live="empresa" class="byt-input !py-1.5 text-sm max-w-xs">
-                        @foreach ($empresas as $e)<option value="{{ $e->id }}">{{ $e->razon_social }}</option>@endforeach
-                    </select>
-                @endif
-                @if (! $empresaActual?->produccion)<span class="text-[11px] font-semibold rounded-full px-2 py-0.5 bg-amber-100 text-amber-900">BETA · sin validez</span>@endif
+                @include('livewire.pos._empresa', ['cambio' => 'boton'])
             </div>
             <div class="flex items-center gap-3 text-sm">
                 @if ($turno)

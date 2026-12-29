@@ -4,14 +4,10 @@
         <div class="flex flex-wrap items-end justify-between gap-3 mt-2">
             <div>
                 <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Ventas del punto de venta</h1>
+                <div class="my-1">@include('livewire.pos._empresa')</div>
                 <p class="text-sm text-byt-grey">Total del día: <strong class="text-byt-navy">S/ {{ number_format($total, 2) }}</strong></p>
             </div>
             <div class="flex gap-2">
-                @if ($empresas->count() > 1)
-                    <select wire:model.live="empresa" class="byt-input !py-1.5 text-sm max-w-xs">
-                        @foreach ($empresas as $e)<option value="{{ $e->id }}">{{ $e->razon_social }}</option>@endforeach
-                    </select>
-                @endif
                 <input type="date" wire:model.live="fecha" value="{{ $fechaElegida }}" max="{{ today()->toDateString() }}" class="byt-input !py-1.5 text-sm" aria-label="Fecha">
             </div>
         </div>

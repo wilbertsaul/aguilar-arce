@@ -3,14 +3,10 @@
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Almacén</h1>
+                <div class="my-1">@include('livewire.pos._empresa', ['cambio' => $formulario ? 'no' : 'select'])</div>
                 <p class="text-sm text-byt-grey">Ingresa mercadería a mano o desde una compra descargada en <a href="{{ route('app.compras') }}" class="underline">Compras</a> («Ingresar a almacén»). El stock se suma con su costo.</p>
             </div>
             <div class="flex gap-2">
-                @if ($empresas->count() > 1 && ! $formulario)
-                    <select wire:model.live="empresa" class="byt-input !py-1.5 text-sm max-w-xs" aria-label="Empresa">
-                        @foreach ($empresas as $e)<option value="{{ $e->id }}">{{ $e->razon_social }}</option>@endforeach
-                    </select>
-                @endif
                 @unless ($formulario)<button type="button" wire:click="nuevo" class="btn-byt !py-1.5 text-sm">Nuevo ingreso manual</button>@endunless
             </div>
         </div>

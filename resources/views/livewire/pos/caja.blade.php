@@ -4,12 +4,8 @@
         <a href="{{ route('app.pos', ['empresa' => $empresaActual?->id]) }}" class="text-sm text-byt-navy underline">← Volver al punto de venta</a>
         <div class="flex flex-wrap items-center justify-between gap-3 mt-2">
             <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Caja</h1>
-            @if ($empresas->count() > 1)
-                <select wire:model.live="empresa" class="byt-input !py-1.5 text-sm max-w-xs">
-                    @foreach ($empresas as $e)<option value="{{ $e->id }}">{{ $e->razon_social }}</option>@endforeach
-                </select>
-            @endif
         </div>
+        <div class="mt-2">@include('livewire.pos._empresa')</div>
         @if ($mensaje)<p class="mt-3 text-sm rounded-xl p-3 border bg-green-50 border-green-200 text-green-800" role="status">{{ $mensaje }}</p>@endif
         @error('caja')<p class="mt-3 text-sm rounded-xl p-3 border bg-red-50 border-red-200 text-red-700">{{ $message }}</p>@enderror
     </div>

@@ -69,13 +69,35 @@ class Vender extends Component
 
     public bool $error = false;
 
+    /** Con varias empresas, la primera vez se elige en qué empresa se vende antes de mostrar el punto de venta. */
+    public bool $elegirEmpresa = false;
+
     public function mount(): void
     {
         $this->clave = (string) Str::uuid();
         $this->reiniciarPagos();
         if ($this->cotizacion) {
             $this->cargarCotizacion();
+        } elseif (! $this->empresa && ! $this->empresaRecordada() && $this->conPos()->count() > 1) {
+            $this->elegirEmpresa = true;
         }
+    }
+
+    public function cambiarEmpresa(): void
+    {
+        $this->elegirEmpresa = true;
+    }
+
+    public function elegir(int $id): void
+    {
+        $empresa = $this->conPos()->findOrFail($id);
+
+        if ($empresa->id !== $this->empresa) {
+            $this->empresa = $empresa->id;
+            $this->updatedEmpresa();
+        }
+        session(['pos.empresa' => $empresa->id]);
+        $this->elegirEmpresa = false;
     }
 
     /** Carga la cotización elegida (de una empresa accesible) en el carrito. */
@@ -462,13 +484,28 @@ class Vender extends Component
 
     public function render(CajaService $cajas)
     {
-        $empresa = $this->empresaElegida();
         $user = auth()->user();
+
+        if ($this->elegirEmpresa) {
+            // Sin tocar la empresa recordada: todavía no se eligió.
+            $empresas = $this->empresas();
+
+            return view('livewire.pos.elegir-empresa', [
+                'empresas' => $empresas,
+                'empresaActual' => $this->empresa ? $empresas->firstWhere('id', $this->empresa) : null,
+                'turnos' => CajaTurno::whereIn('empresa_id', $empresas->pluck('id'))->where('user_id', $user->id)->whereNull('cerrado_at')->pluck('empresa_id')->all(),
+                'sinPos' => $this->sinPos(),
+                'hayCarrito' => $this->carrito !== [],
+            ]);
+        }
+
+        $empresa = $this->empresaElegida();
         $texto = trim($this->buscar);
 
         return view('livewire.pos.vender', [
             'empresas' => $this->empresas(),
             'empresaActual' => $empresa,
+            'sinPos' => $this->sinPos(),
             'turno' => $empresa ? $cajas->turnoDe($empresa, $user) : null,
             'resultados' => $empresa && mb_strlen($texto) >= 2 ? $this->resultados($texto) : collect(),
             'rapidos' => $empresa ? Producto::where('empresa_id', $empresa->id)->where('activo', true)->where('boton_rapido', true)->orderBy('descripcion')->limit(16)->get() : collect(),

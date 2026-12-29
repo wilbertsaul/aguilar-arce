@@ -4,14 +4,10 @@
         <div class="flex flex-wrap items-end justify-between gap-3 mt-2">
             <div>
                 <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Ventas al crédito</h1>
+                <div class="my-1">@include('livewire.pos._empresa')</div>
                 <p class="text-sm text-byt-grey">Por cobrar: <strong class="text-byt-navy">S/ {{ number_format($porCobrar, 2) }}</strong>. Los abonos entran a tu caja abierta.</p>
             </div>
             <div class="flex items-center gap-3">
-                @if ($empresas->count() > 1)
-                    <select wire:model.live="empresa" class="byt-input !py-1.5 text-sm max-w-xs" aria-label="Empresa">
-                        @foreach ($empresas as $e)<option value="{{ $e->id }}">{{ $e->razon_social }}</option>@endforeach
-                    </select>
-                @endif
                 <label class="text-sm flex items-center gap-2"><input type="checkbox" wire:model.live="pendientes"> Solo con saldo</label>
             </div>
         </div>

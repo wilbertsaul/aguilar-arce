@@ -4,14 +4,10 @@
         <div class="flex flex-wrap items-end justify-between gap-3 mt-2">
             <div>
                 <h1 class="font-byt font-extrabold text-2xl text-byt-navy">Cotizaciones</h1>
+                <div class="my-1">@include('livewire.pos._empresa')</div>
                 <p class="text-sm text-byt-grey">Se crean desde el punto de venta con «Guardar como cotización». No reservan stock.</p>
             </div>
             <div class="flex gap-2">
-                @if ($empresas->count() > 1)
-                    <select wire:model.live="empresa" class="byt-input !py-1.5 text-sm max-w-xs" aria-label="Empresa">
-                        @foreach ($empresas as $e)<option value="{{ $e->id }}">{{ $e->razon_social }}</option>@endforeach
-                    </select>
-                @endif
                 <input type="search" wire:model.live.debounce.400ms="buscar" placeholder="Cliente, documento o número" class="byt-input !py-1.5 text-sm" aria-label="Buscar">
             </div>
         </div>

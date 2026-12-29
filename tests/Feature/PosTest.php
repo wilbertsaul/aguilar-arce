@@ -61,7 +61,7 @@ class PosTest extends TestCase
             'precio' => 59, 'max_empresas' => 2, 'cupo_comprobantes' => 50, 'cupo_consultas_doc' => 5, 'max_usuarios' => 3]);
         app(SuscripcionService::class)->activar($this->dueno->id, $plan->id, null, $this->cuenta->id);
 
-        $this->empresa = $this->empresaLista('20000000001', 'Market Demo SAC');
+        $this->empresa = $this->empresaLista('20000000001', 'MARKET DEMO SAC');
 
         $this->operador = User::factory()->create(['rol' => 'cliente']);
         $this->cuenta->usuarios()->attach($this->operador->id, ['rol' => 'empresa']);
@@ -378,5 +378,53 @@ class PosTest extends TestCase
         $this->vender();
         Livewire::actingAs($this->dueno)->test(Productos::class)->call('eliminar', $this->arroz->id);
         $this->assertFalse($this->arroz->fresh()->activo);
+    }
+
+    public function test_con_varias_empresas_primero_se_elige_la_empresa_y_se_recuerda(): void
+    {
+        $otra = $this->empresaLista('20000000028', 'Otra SAC');
+
+        $lw = Livewire::actingAs($this->dueno)->test(Vender::class)
+            ->assertSet('elegirEmpresa', true)
+            ->assertSee('Elige la empresa con la que vas a vender')
+            ->assertSee('MARKET DEMO SAC')->assertSee('OTRA SAC')
+            ->assertDontSee('Para vender abre tu caja');
+        $this->assertNull(session('pos.empresa'));
+
+        $lw->call('elegir', $otra->id)
+            ->assertSet('elegirEmpresa', false)->assertSet('empresa', $otra->id)
+            ->assertSee('RUC 20000000028')->assertSee('Cambiar de empresa')->assertSee('Para vender abre tu caja');
+        $this->assertSame($otra->id, session('pos.empresa'));
+
+        // La próxima vez entra directo a la empresa elegida, también en la caja.
+        Livewire::actingAs($this->dueno)->test(Vender::class)->assertSet('elegirEmpresa', false)->assertSet('empresa', $otra->id);
+        Livewire::actingAs($this->dueno)->test(CajaPantalla::class)->assertSet('empresa', $otra->id)->assertSee('RUC 20000000028');
+
+        // «Cambiar de empresa» vuelve a mostrar la elección.
+        $lw->call('cambiarEmpresa')->assertSet('elegirEmpresa', true)->assertSee('OTRA SAC')->assertSee('Seguir con OTRA SAC');
+        $lw->call('elegir', $this->empresa->id)->assertSet('empresa', $this->empresa->id)->assertSee('RUC 20000000001');
+    }
+
+    public function test_con_una_sola_empresa_entra_directo_y_muestra_cual_es(): void
+    {
+        $otra = $this->empresaLista('20000000028', 'Otra SAC');
+        $otra->update(['pos_tipo' => 'ninguno']);
+
+        Livewire::actingAs($this->dueno)->test(Vender::class)
+            ->assertSet('elegirEmpresa', false)->assertSet('empresa', $this->empresa->id)
+            ->assertSee('MARKET DEMO SAC')->assertSee('RUC 20000000001')->assertSee('BETA · sin validez')
+            ->assertDontSee('Cambiar de empresa')->assertDontSee('OTRA SAC');
+    }
+
+    public function test_no_se_puede_elegir_una_empresa_sin_acceso(): void
+    {
+        $otra = $this->empresaLista('20000000028', 'Otra SAC');
+
+        // El operador solo vende en Market Demo: entra directo y no puede pasar a la otra.
+        $lw = Livewire::actingAs($this->operador)->test(Vender::class)
+            ->assertSet('elegirEmpresa', false)->assertSee('MARKET DEMO SAC')->assertDontSee('OTRA SAC');
+
+        $lw->call('elegir', $otra->id)->assertStatus(404);
+        $this->assertNotSame($otra->id, session('pos.empresa'));
     }
 }

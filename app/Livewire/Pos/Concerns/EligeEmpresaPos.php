@@ -22,14 +22,33 @@ trait EligeEmpresaPos
 
     protected function empresas(): Collection
     {
-        return $this->conPos()->orderBy('razon_social')->get(['empresas.id', 'razon_social', 'ruc', 'pos_tipo']);
+        return $this->conPos()->orderBy('razon_social')->get(['empresas.id', 'razon_social', 'nombre_comercial', 'ruc', 'pos_tipo', 'produccion']);
+    }
+
+    /** Empresas de la cuenta que el usuario ve pero que no tienen punto de venta (rubro «Ninguno»). */
+    protected function sinPos(): int
+    {
+        return $this->accesibles()->where(fn ($q) => $q->whereNull('pos_tipo')->orWhere('pos_tipo', 'ninguno'))->count();
+    }
+
+    /** Última empresa elegida en esta sesión, si todavía tiene punto de venta para el usuario. */
+    protected function empresaRecordada(): ?Empresa
+    {
+        $id = session('pos.empresa');
+
+        return $id ? $this->conPos()->find($id) : null;
     }
 
     protected function empresaElegida(): ?Empresa
     {
         $empresa = $this->empresa ? $this->conPos()->find($this->empresa) : null;
+        $empresa ??= $this->empresaRecordada();
         $empresa ??= $this->conPos()->orderBy('razon_social')->first();
         $this->empresa = $empresa?->id;
+
+        if ($empresa && session('pos.empresa') !== $empresa->id) {
+            session(['pos.empresa' => $empresa->id]);
+        }
 
         return $empresa;
     }

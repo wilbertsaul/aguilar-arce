@@ -1180,6 +1180,7 @@ Orden: la fase 1 va primero. La 2 es independiente. Las fases 4 y 5 necesitan la
 | Pruebas | `FerreteriaTest` (19 casos) y la prueba de aislamiento, ahora con una cotización. |
 | Rubro | El dueño cambia el rubro (Market, Ferretería, Hotel o Ninguno) en la empresa → "Punto de venta e IGV" mientras la empresa solo haya emitido en beta. Con el primer comprobante real (producción) el rubro queda fijo (`EmpresaService::motivoRubroFijo()`). Desde "Ninguno" siempre se puede elegir un rubro. |
 | Cuentas de prueba | Migración `2026_12_19_000005`: `cuentas.prueba_pos`. Con la marca, la cuenta usa el punto de venta aunque su plan no lo incluya. Se activa en el panel: Cuentas → la cuenta → "Habilitar POS de prueba" (o "Quitar"). `EquipoPruebaSeeder` la activa y ya no pisa el rubro al volver a ejecutarse. |
+| Empresa en el POS | Con más de una empresa con punto de venta, al entrar se elige primero la empresa (tarjetas con RUC, rubro, ambiente y caja abierta) y queda recordada en la sesión (`pos.empresa`). Las 6 pantallas (vender, caja, ventas, cotizaciones, créditos y almacén) muestran siempre la razón social, el RUC, el rubro y si está en beta o producción. «Cambiar de empresa» vuelve a la elección y avisa si se vacía la venta en curso. |
 | Pendiente | Anular o devolver una venta del POS, lotes y vencimientos, Excel, reportes e ICBPER (siguen de la fase 3). El mapeo de compras no convierte unidades del proveedor: si factura por caja, se elige la presentación "caja" en la línea. |
 
 ## D10. Riesgos
