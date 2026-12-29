@@ -1134,7 +1134,7 @@ Orden: la fase 1 va primero. La 2 es independiente. Las fases 4 y 5 necesitan la
 | Configuración | Secciones nuevas: "Punto de venta e IGV" (el tipo solo lo cambia el dueño; los productos se actualizan en bloque, con confirmación) y "Logo y ticket". |
 | Logo | `LogoService`: revisa el contenido real del archivo (PNG, JPG o WebP, hasta 2 MB), lo vuelve a dibujar como PNG y lo guarda en el disco privado. Sale en el menú y en el PDF de ventas, no en Compras. |
 | IGV por fecha | `TasaIgv::vigente()`, `Empresa::tasaIgv()` y la tasa guardada en cada línea. La nota de crédito usa la tasa del comprobante que modifica. En el panel está "Tasas de IGV"; un régimen especial solo se puede elegir si tiene una tasa cargada (hoy no hay ninguna). |
-| Registro | La etiqueta dice "Usuario" y se agregó el aviso "Con este correo iniciarás sesión". |
+| Registro | Se inicia sesión solo con el correo. En el registro y la invitación el campo del nombre dice "Tu nombre" ("No se usa para iniciar sesión") y el acceso dice "Correo electrónico". Antes decía "Usuario" y llevaba a crear la cuenta dos veces. |
 | Pruebas | `UsuariosPorEmpresaTest`, que también recorre todas las rutas GET de `/app` con un usuario de otra empresa. |
 
 ### Fase 2: implementada (rama `feat/pos-fase-1`, sin desplegar)

@@ -75,7 +75,7 @@ class InvitacionController extends Controller
         $v = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
-        ], [], ['name' => 'usuario', 'password' => 'contraseña']);
+        ], [], ['name' => 'nombre', 'password' => 'contraseña']);
 
         try {
             $user = DB::transaction(function () use ($inv, $v) {

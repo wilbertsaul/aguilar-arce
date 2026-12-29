@@ -28,13 +28,14 @@
 
                 <fieldset class="space-y-4">
                     <div>
-                        <label class="byt-label" for="name">Usuario</label>
+                        <label class="byt-label" for="name">Tu nombre</label>
                         <input id="name" name="name" class="byt-input" value="{{ old('name') }}" required maxlength="120" autocomplete="name">
+                        <p class="text-xs text-byt-grey mt-1">Así te verá tu equipo. No se usa para iniciar sesión.</p>
                     </div>
                     <div>
                         <label class="byt-label" for="email">Correo electrónico</label>
                         <input id="email" name="email" type="email" class="byt-input" value="{{ old('email') }}" required autocomplete="email">
-                        <p class="text-xs text-byt-grey mt-1">Con este correo iniciarás sesión.</p>
+                        <p class="text-xs text-byt-grey mt-1"><strong>Con este correo iniciarás sesión.</strong> No hay un nombre de usuario aparte.</p>
                     </div>
                     <div class="grid sm:grid-cols-2 gap-4">
                         <div>

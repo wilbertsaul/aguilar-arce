@@ -33,15 +33,16 @@
                     <a href="{{ route('cliente.login') }}" class="btn-byt w-full mt-4 justify-center">Iniciar sesión</a>
                 @else
                     <form method="POST" action="{{ route('invitacion.registro', $token) }}" class="mt-6 space-y-4">@csrf
-                        <div><label class="byt-label">Correo</label><input value="{{ $invitacion->email }}" class="byt-input" disabled>
-                            <p class="text-xs text-byt-grey mt-1">Con este correo iniciarás sesión.</p></div>
-                        <div><label class="byt-label" for="name">Usuario</label><input id="name" name="name" value="{{ old('name') }}" class="byt-input" required maxlength="120" autocomplete="name">
+                        <div><label class="byt-label">Correo electrónico</label><input value="{{ $invitacion->email }}" class="byt-input" disabled>
+                            <p class="text-xs text-byt-grey mt-1"><strong>Con este correo iniciarás sesión.</strong> No hay un nombre de usuario aparte.</p></div>
+                        <div><label class="byt-label" for="name">Tu nombre</label><input id="name" name="name" value="{{ old('name') }}" class="byt-input" required maxlength="120" autocomplete="name">
+                            <p class="text-xs text-byt-grey mt-1">Así te verá el equipo. No se usa para iniciar sesión.</p>
                             @error('name')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror</div>
                         <div><label class="byt-label" for="password">Contraseña</label><input id="password" name="password" type="password" class="byt-input" required autocomplete="new-password">
                             @error('password')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
                             <p class="text-xs text-byt-grey mt-1">Mínimo 8 caracteres, con letras y números.</p></div>
                         <div><label class="byt-label" for="password_confirmation">Repite la contraseña</label><input id="password_confirmation" name="password_confirmation" type="password" class="byt-input" required autocomplete="new-password"></div>
-                        <button class="btn-byt w-full">Crear mi usuario y aceptar</button>
+                        <button class="btn-byt w-full">Crear mi acceso y aceptar</button>
                     </form>
                 @endif
             @endif

@@ -26,8 +26,9 @@
             <form method="POST" action="{{ route('cliente.login.post') }}" class="space-y-4">
                 @csrf
                 <div>
-                    <label class="byt-label" for="email">Usuario (email)</label>
-                    <input id="email" name="email" type="email" class="byt-input" value="{{ old('email') }}" required autofocus>
+                    <label class="byt-label" for="email">Correo electrónico</label>
+                    <input id="email" name="email" type="email" class="byt-input" value="{{ old('email') }}" required autofocus autocomplete="email" placeholder="tucorreo@ejemplo.com">
+                    <p class="text-xs text-byt-grey mt-1">El correo con el que te registraste o te invitaron.</p>
                 </div>
                 <div>
                     <label class="byt-label" for="password">Contraseña</label>

@@ -20,7 +20,7 @@ class ClientesTable
         return $table
             ->columns([
                 TextColumn::make('name')->label('Cliente')->searchable()->sortable(),
-                TextColumn::make('email')->label('Usuario')->searchable(),
+                TextColumn::make('email')->label('Correo')->searchable(),
                 TextColumn::make('ruc')->label('RUC'),
                 TextColumn::make('telefono')->label('Teléfono'),
                 TextColumn::make('suscripcion.plan.nombre')->label('Plan')->badge(),

@@ -443,12 +443,13 @@ class UsuariosPorEmpresaTest extends TestCase
         $this->assertSame([100.0, 18.0, 18.0], [$l['base'], $l['igv'], $l['tasa_igv']]);
     }
 
-    public function test_registro_e_invitacion_dicen_usuario(): void
+    public function test_registro_y_acceso_piden_el_correo_y_no_un_usuario(): void
     {
         $plan = Plan::create(['nombre' => 'Básico', 'slug' => 'fact-basico-mensual', 'tipo' => 'facturacion', 'periodicidad' => 'mensual', 'consultas' => 0,
             'precio' => 59, 'max_empresas' => 1, 'max_usuarios' => 1, 'activo' => true]);
         $this->get(route('registro', ['plan' => $plan->slug]))->assertOk()
-            ->assertSee('Usuario')->assertDontSee('Nombre completo')->assertDontSee('Tu usuario')->assertSee('Con este correo iniciarás sesión');
+            ->assertSee('Tu nombre')->assertDontSee('>Usuario<', false)->assertSee('Con este correo iniciarás sesión')->assertSee('No se usa para iniciar sesión');
+        $this->get(route('cliente.login'))->assertOk()->assertSee('Correo electrónico')->assertDontSee('Usuario (email)');
     }
 
     public function test_seeder_del_equipo_de_prueba_crea_cada_rol_y_se_puede_repetir(): void

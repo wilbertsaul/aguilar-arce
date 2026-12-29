@@ -72,7 +72,7 @@ class EquipoTest extends TestCase
         $this->assertNotNull($this->token);
         $this->assertNotSame($this->token, $inv->token_hash);
 
-        $this->get(route('invitacion.ver', $this->token))->assertOk()->assertSee('Mi Negocio')->assertSee('Crear mi usuario');
+        $this->get(route('invitacion.ver', $this->token))->assertOk()->assertSee('Mi Negocio')->assertSee('Crear mi acceso')->assertSee('Tu nombre')->assertDontSee('>Usuario<', false);
 
         $this->post(route('invitacion.registro', $this->token), ['name' => 'Beto', 'password' => 'clave1234', 'password_confirmation' => 'clave1234'])
             ->assertRedirect(route('app.inicio'));
